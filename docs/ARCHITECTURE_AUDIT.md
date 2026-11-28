@@ -367,7 +367,11 @@ Not realistic at ₹0: reliable always-on hosting with zero risk, AI image gener
 
 ---
 
-## Decision needed from you
+## Owner decision (28 Nov 2026)
+
+Production budget **≈ ₹500 / month**, strict ₹0-first, no purchases or paid plans without explicit approval, image/video generation limited and optional, architecture upgradeable to ₹1,500 / month. Applied in [PHASE1_PLAN.md](./PHASE1_PLAN.md).
+
+## Original question
 
 Please reply with **approve / change** on this proposal. Before Phase 1 starts I need one answer:
 
