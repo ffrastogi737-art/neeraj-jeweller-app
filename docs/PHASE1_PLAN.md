@@ -1,10 +1,15 @@
 # Phase 1 Plan — Foundation (₹0)
 
 **Status:** Plan for owner approval. Nothing built, installed or purchased.
-**Date:** 28 November 2026
+**Date:** 28 November 2026 (revision 2)
 **Builds on:** [ARCHITECTURE_AUDIT.md](./ARCHITECTURE_AUDIT.md)
 
-Legend: ✅ verified earlier · ⚠️ to confirm when the account is created.
+Legend: ✅ verified · ⚠️ to confirm when the account is created.
+
+### Revision 2 changes (after owner's four conditions)
+1. **No backend server in Phase 1.** Render was removed: some Render accounts are asked for card verification. The phone app talks directly to Supabase, and Supabase's database isolation rules (RLS) enforce business separation. A backend server is added in Phase 3, when AI calls need server-side secrets.
+2. **Root `package.json` is not touched.** It belongs to the existing review app. The new app has its own `package.json` inside `apps/web/`.
+3. **Scope reduced to login + business separation + dashboard foundation.** Budget guard, audit log and settings screen moved to the phases that first need them (Phase 3/4).
 
 ---
 
@@ -15,102 +20,118 @@ Legend: ✅ verified earlier · ⚠️ to confirm when the account is created.
 | Approach | Strict ₹0-first; free services wherever possible |
 | Production ceiling | **₹500 / month** (initial) |
 | Future ceiling | ₹1,500 / month, only after the system proves its value |
-| Purchases / paid plans | **None without the owner's explicit approval** |
+| Purchases / paid plans / card entry | **None without the owner's explicit approval** |
 | Priority order | 1. Hosting · 2. Scheduled automation · 3. Core AI (text + vision) · 4. Image/video *generation* — limited, optional |
-| Phase 1 spend | **₹0** |
+| **Phase 1 spend** | **₹0** |
 
-### How the ₹500 is planned to be used (later phases, not Phase 1)
+### Planned use of the ₹500 (later phases — not Phase 1)
 
 | Item | ₹0 tier (target) | Within ₹500 if needed |
 |---|---|---|
-| Always-on server | Oracle Cloud Always Free VM — ₹0 | Small paid VPS ≈ ₹450–550 ⚠️ (would use almost the whole budget, so only as fallback) |
+| Always-on server (Phase 4+) | Oracle Cloud Always Free VM — ₹0 (needs card *verification*; owner decides) | Small paid VPS ≈ ₹450–550 ⚠️ — fallback only |
 | Database + login | Supabase Free — ₹0 | — |
-| Media storage | Supabase Storage 1 GB free → Cloudflare R2 10 GB free | — |
-| Text & vision AI | Gemini free tier + Groq free fallback — ₹0 | ₹0–200 if free quota runs out |
-| AI image generation | **Off by default** | Capped at ~₹200 (≈ 50–60 images) only when owner enables it |
-| AI video generation | **Not used.** Videos are edited from your own footage with FFmpeg (₹0) | — |
-| Domain | Free `*.pages.dev` subdomain | ~₹70/month equivalent, optional |
+| Media storage (Phase 3+) | Supabase Storage 1 GB free → Cloudflare R2 10 GB free (needs card on file ⚠️; owner decides) | — |
+| Text & vision AI (Phase 3+) | Gemini free tier + Groq free fallback — ₹0 | ₹0–200 if free quota runs out |
+| AI image generation | **Off by default** | Capped at ~₹200 only when owner enables it |
+| AI video generation | **Not used** — videos edited from own footage with FFmpeg (₹0) | — |
 
-**Upgrade path to ₹1,500:** every paid choice is a config switch, not a rewrite — same Docker image moves from Oracle to a paid VPS, the image-generation cap is a number in the settings table, and Supabase Pro is a plan change on the same database.
+**Upgrade path to ₹1,500:** paid choices are configuration, not rewrites — same container moves to a paid server, spend caps are numbers in a settings table, Supabase Pro is a plan change on the same database.
 
 ---
 
 ## 2. Phase 1 goal
 
-> The owner opens a real web address on an Android phone, signs in, installs the app to the home screen, switches between **Neeraj Jewellers** and **Radha Krishna Jewellers**, and sees an (empty) dashboard for each — with business data isolation and the budget guard already enforced underneath.
+> The owner opens a free web address on an Android phone, signs in with an email code, installs the app to the home screen, switches between **Neeraj Jewellers**, **Radha Krishna Jewellers** and a **Combined** view, and sees an (empty) dashboard for each — with business data separation enforced by the database.
 
-### In scope
-- Project skeleton (TypeScript), database schema + isolation rules, owner login, PWA shell with business switcher, health check, CI, free deployment, budget guard skeleton, audit log, secrets handling.
+### In scope (only these)
+1. **Authentication** — owner login by email one-time code; public sign-up disabled.
+2. **Business separation** — two business records; every business table carries `business_id`; database rules let a user see only businesses they belong to; automated tests prove it.
+3. **Master Dashboard foundation** — installable phone app (PWA) with login screen, business switcher, combined view and empty dashboard cards.
+4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app.
 
 ### Out of scope (later phases)
-- Product catalogue, uploads, AI calls, social media connections, scheduler/queue, notifications, image/video processing.
+Backend server, budget guard, audit log, settings screen, product catalogue, uploads, any AI call, social media connections, scheduler, notifications, image/video processing.
 
-### Existing review app
-Left **untouched and working** at its current path until you decide on it (see audit §2). The new code lives in new folders; nothing in `server.js` or `public/` changes in Phase 1.
+### Existing review app — not modified
+`server.js`, `public/`, the root `package.json` and their behaviour stay exactly as they are. New files go only in: `apps/web/`, `supabase/`, `docs/`, `.github/workflows/`, plus a new root `.gitignore` and `.env.example`. The review app has no database, so there is no review-app data to change. Work happens on a separate branch; nothing is merged to your main branch without your approval.
 
 ---
 
-## 3. Free accounts needed (owner creates; ₹0)
+## 3. Free accounts needed for Phase 1
 
-| # | Service | Used for | Card needed? | Phase |
+| # | Service | Used for | Card needed? | Cost |
 |---|---|---|---|---|
-| 1 | GitHub (have) | Code, CI (free minutes) | No | 1 |
-| 2 | **Supabase** Free | Database, login, isolation rules | No ⚠️ | 1 |
-| 3 | **Cloudflare** Free | Host the phone app (Pages), DNS, later R2 & cron | No for Pages; **R2 asks for a card on file** ⚠️ | 1 (Pages), 3 (R2) |
-| 4 | **Render** Free | Host the API in Phase 1 only (sleeps when idle — fine before we have a scheduler) | No ⚠️ | 1 |
-| 5 | Oracle Cloud Always Free | Always-on server from Phase 4 | **Yes — card verification (temporary hold, no charge)** ⚠️ | 4 |
-| 6 | Google AI Studio | Gemini key (already used by review app) | No | 3 |
-| 7 | Meta developer app | Instagram / Facebook | No | 0 → 6 |
-| 8 | Google Cloud project + GBP access form | Google Business Profile | No for the form | 0 → 6 |
+| 1 | GitHub (already have) | Code + automated tests | No | ₹0 (private repos: 2,000 free CI minutes/month ⚠️) |
+| 2 | **Supabase** Free | Database, login, separation rules | No — most sources incl. pricing page; one directory site disagrees ⚠️ | ₹0 |
+| 3 | **Cloudflare** Free (Pages only) | Host the phone app at `*.pages.dev` | No — Cloudflare states "no credit card required" for Pages ✅ | ₹0 |
 
-Rule: **any service that asks for a card is paused until you approve.** Card verification is not a purchase, but you decide.
+**Stop rule:** if any signup screen asks for a card, we stop and you decide. Fallback for hosting the phone app without a card: Supabase or Netlify free static hosting ⚠️ — checked only if needed.
 
-Why Render in Phase 1 rather than Oracle: Phase 1 has no scheduled jobs, so a sleeping free host costs nothing and needs no card. We move the API to the always-on server in Phase 4 (when the scheduler arrives) — same Docker image, no code change.
+Accounts for later phases (Oracle, R2, Meta app, Google Cloud/GBP form, Gemini key) are **not** created in Phase 1, except the GBP access form, which you may submit early because Google takes ~14 days — it costs nothing and needs no card.
 
 ---
 
-## 4. Project structure
+## 4. Project structure (new files only)
 
 ```
 neeraj-jeweller-app/
-├─ server.js, public/          ← existing review app, unchanged
-├─ apps/
-│  ├─ api/                     ← Fastify + TypeScript backend
-│  │  ├─ src/server.ts         ← /health, /me, /businesses, /settings/budget
-│  │  ├─ src/auth.ts           ← verifies Supabase login token
-│  │  ├─ src/budget.ts         ← budget guard (reads caps, records usage)
-│  │  └─ test/
-│  └─ web/                     ← React + Vite PWA
-│     ├─ src/pages/Login.tsx
-│     ├─ src/pages/Dashboard.tsx
-│     ├─ src/components/BusinessSwitcher.tsx
-│     └─ public/manifest.webmanifest
-├─ supabase/migrations/        ← SQL schema + isolation rules, versioned
+├─ server.js, public/, package.json   ← existing review app — NOT modified
+├─ apps/web/                          ← new phone app (own package.json)
+│  ├─ package.json
+│  ├─ index.html, vite.config.ts
+│  ├─ public/manifest.webmanifest, icons
+│  └─ src/
+│     ├─ supabase.ts                  ← Supabase client (public anon key only)
+│     ├─ pages/Login.tsx
+│     ├─ pages/Dashboard.tsx
+│     └─ components/BusinessSwitcher.tsx
+├─ supabase/
+│  ├─ config.toml
+│  ├─ migrations/0001_foundation.sql  ← tables + separation rules + seed
+│  └─ tests/separation.test.sql       ← database tests (pgTAP, built into Supabase CLI)
 ├─ docs/
-├─ .env.example                ← names of secrets only, no values
-├─ .gitignore                  ← new (repo has none today: .env would be committable)
-└─ .github/workflows/ci.yml
+├─ .github/workflows/ci.yml
+├─ .gitignore                         ← new (repo has none today; .env could be committed by mistake)
+└─ .env.example                       ← names of settings only, no values
 ```
-
-One `package.json` with npm workspaces (`apps/*`). No shared-package layer until something is actually shared.
 
 ---
 
-## 5. Dependencies to install (needs your approval — all free, open-source)
+## 5. Packages and dependencies (needs your approval)
 
-| Package | Where | Why |
+All free and open-source. Installed **only inside `apps/web/`**, never into the review app. Nothing installed until you approve.
+
+### Runtime packages (shipped in the phone app)
+
+| Package | Licence | Purpose |
 |---|---|---|
-| typescript, tsx | both | Type safety; run TS without a build step in dev |
-| fastify, @fastify/cors | api | HTTP server |
-| @supabase/supabase-js | api, web | Login + database client |
-| zod | api | Validate every request (and later every AI output) |
-| react, react-dom, vite, @vitejs/plugin-react | web | Phone app |
-| vite-plugin-pwa | web | Install-to-home-screen, offline shell |
-| tailwindcss | web | Mobile-first styling |
-| vitest | both | Tests |
-| supabase CLI (dev only) | local | Run migrations |
+| `react` | MIT | Builds the screens (login, dashboard, switcher) |
+| `react-dom` | MIT | Renders React screens in the browser |
+| `@supabase/supabase-js` | MIT | Email-code login and reading business data from Supabase; database rules decide what it may see |
 
-Not added: Redis, ORMs, state-management libraries, UI kits, OpenAI SDK (the unused `openai` package stays only because the review app's `package.json` lists it; removal is the owner's call with the review app).
+### Development-only packages (used to build/test; not shipped)
+
+| Package | Licence | Purpose |
+|---|---|---|
+| `typescript` | Apache-2.0 | Catches mistakes before the app runs |
+| `vite` | MIT | Builds the app into small static files for free hosting |
+| `@vitejs/plugin-react` | MIT | Lets Vite build React screens |
+| `vite-plugin-pwa` | MIT | Makes it installable on Android ("Add to Home screen") and loads fast |
+| `tailwindcss` + `@tailwindcss/vite` | MIT | Mobile-first styling without writing a lot of CSS |
+| `vitest` | MIT | Runs the app's automated tests |
+
+### Tools (not npm packages in the app)
+
+| Tool | Licence | Purpose |
+|---|---|---|
+| Supabase CLI (run via `npx supabase`) | MIT | Applies database migrations; runs the separation tests |
+| Docker (only inside GitHub's CI machine) | — | Runs a temporary local Supabase so tests never touch real data |
+| Node.js 20+ (already required by review app) | — | Runs the build tools |
+
+### Deliberately not added
+Backend framework (Fastify/Express for new code), Redis, ORMs, state-management libraries, UI component kits, analytics/tracking scripts, any AI SDK, any paid SDK.
+
+**Total: 3 runtime packages, 7 development packages, 1 CLI.**
 
 ---
 
@@ -119,147 +140,103 @@ Not added: Redis, ORMs, state-management libraries, UI kits, OpenAI SDK (the unu
 ```sql
 create table businesses (
   id uuid primary key default gen_random_uuid(),
-  slug text unique not null,            -- 'neeraj' | 'radha-krishna'
+  slug text unique not null,          -- 'neeraj' | 'radha-krishna'
   name text not null,
   type text not null check (type in ('gold_silver','artificial')),
-  brand_kit jsonb not null default '{}',
-  languages text[] not null default '{Hinglish,English}',
-  paused boolean not null default false, -- "stop all publishing" switch, used from Phase 6
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
 
 create table user_business (
-  user_id uuid references auth.users on delete cascade,
-  business_id uuid references businesses on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  business_id uuid not null references businesses on delete cascade,
   role text not null check (role in ('owner','staff')),
   primary key (user_id, business_id)
 );
 
-create table budget_settings (          -- one row; caps are config, not code
-  id int primary key default 1 check (id = 1),
-  monthly_cap_inr int not null default 500,
-  image_gen_enabled boolean not null default false,
-  image_gen_cap_inr int not null default 0
-);
+alter table businesses   enable row level security;
+alter table user_business enable row level security;
 
-create table usage_events (
-  id bigserial primary key,
-  business_id uuid references businesses,
-  provider text not null, units numeric not null, cost_inr numeric not null default 0,
-  at timestamptz default now()
-);
-
-create table audit_log (
-  id bigserial primary key,
-  business_id uuid references businesses,
-  actor text not null,                  -- 'user:<id>' | 'agent:<name>' | 'system'
-  action text not null, detail jsonb, at timestamptz default now()
-);
-```
-
-**Isolation rules (Row-Level Security) — enabled on every table with `business_id`:**
-
-```sql
-alter table businesses enable row level security;
 create policy member_reads_business on businesses for select
   using (id in (select business_id from user_business where user_id = auth.uid()));
--- same pattern for usage_events, audit_log and every future business table
+
+create policy user_reads_own_links on user_business for select
+  using (user_id = auth.uid());
+-- No insert/update/delete policies: the phone app cannot change these tables.
+-- Every future business table gets the same business_id + policy pattern.
 ```
 
-The API also checks membership itself (defence in depth): a request for a business the user doesn't belong to returns 403 even if a policy were wrong.
+**Seed:** the two businesses. After your first login, your user is linked to both as `owner` with one SQL statement run once from the Supabase dashboard.
 
-**Seed:** the two businesses; owner linked to both as `owner`.
+**Separation tests (`supabase/tests/separation.test.sql`):**
+- A user linked only to Neeraj sees 1 business, never Radha Krishna.
+- A logged-out request sees 0 businesses.
+- A logged-in user cannot insert, update or delete businesses or links.
 
 ---
 
 ## 7. Login & security
 
-- Supabase **email one-time code** login (no password to remember or leak).
-- **Sign-ups disabled**; only the owner's email (and later invited staff) can log in.
-- API verifies the Supabase token on every request; service-role key exists **only** on the server.
-- Secrets in host environment variables only; `.env.example` lists names; new `.gitignore` blocks `.env`.
-- HTTPS everywhere (Cloudflare Pages and Render provide it free).
-- Every login, business switch and settings change → `audit_log`.
+- Supabase **email one-time code** — no password to remember or leak.
+- **Public sign-up disabled** in Supabase settings; only invited emails can log in.
+- The phone app holds only Supabase's *public* (anon) key, which is safe to ship because the database rules above restrict everything. The secret service key is **never** in the app or the repository.
+- New `.gitignore` blocks `.env`, `node_modules`, build output.
+- HTTPS provided free by Cloudflare Pages and Supabase.
+- Note: Supabase's built-in email sender is rate-limited on the free plan (a few emails per hour ⚠️) — fine for one owner; no paid email service needed.
 
 ---
 
-## 8. Budget guard (skeleton now, enforced from Phase 3)
+## 8. Phone app screens
 
-```
-canSpend(businessId, estimateInr) →
-  monthTotal = sum(usage_events.cost_inr this calendar month, all businesses)
-  if monthTotal + estimateInr > budget_settings.monthly_cap_inr → refuse + audit + (later) notify
-recordUsage(...) → insert usage_events
-```
+1. **Login** — enter email → enter 6-digit code.
+2. **Dashboard** — top bar with switcher: *Neeraj Jewellers / Radha Krishna Jewellers / Combined*. Empty cards: "Products", "Upcoming posts", "Awaiting approval", each saying "Coming in Phase X".
+3. Selected business is remembered on the phone between visits.
 
-Free-tier calls are recorded with `cost_inr = 0` so we can see how close we are to free limits. Image generation additionally requires `image_gen_enabled = true`, which defaults to **off**.
-
-Phase 1 test: with cap ₹500 and ₹499 recorded, a ₹2 estimate is refused.
+Design targets: works on a 360 px wide screen, large tap targets, readable on Chrome for Android, installable.
 
 ---
 
-## 9. Phone app (PWA) screens
+## 9. Automated checks & hosting (₹0)
 
-1. **Login** — email → 6-digit code.
-2. **Dashboard** — top bar with business switcher (Neeraj / Radha Krishna / Combined), empty cards for "Products", "Upcoming posts", "Awaiting approval", "This month's AI spend: ₹0 of ₹500".
-3. **Settings** — budget cap and image-generation toggle (owner only).
-
-Installable from Chrome on Android ("Add to Home screen"), works on a 360 px wide screen, large tap targets, Hindi/English UI labels where useful.
+- **GitHub Actions** on every push: type-check, app tests, database separation tests (temporary local Supabase in Docker). Runs only on GitHub's free minutes.
+- **Cloudflare Pages** builds `apps/web` → `https://<name>.pages.dev`.
+- **Database changes** applied only through migration files, so every change is reviewable in Git.
 
 ---
 
-## 10. CI & deployment (₹0)
+## 10. Task breakdown
 
-- **GitHub Actions:** on every push → install, type-check, run tests. ⚠️ Free minutes apply to private repos (public repos unlimited).
-- **Web:** Cloudflare Pages builds `apps/web` → `https://<name>.pages.dev`.
-- **API:** Render free web service from a Dockerfile in `apps/api`. Cold start after idle ≈ under a minute ⚠️ — acceptable for Phase 1 only.
-- **Database migrations:** applied with the Supabase CLI from the developer machine/CI; never edited by hand in the dashboard.
-
----
-
-## 11. Task breakdown (order of work)
-
-| # | Task | Output | Test / check |
+| # | Task | Output | Check |
 |---|---|---|---|
-| 1 | Add `.gitignore`, `.env.example`, workspace `package.json` | Safe repo | `.env` not trackable |
-| 2 | Supabase migration: tables + RLS + seed | `supabase/migrations/0001_foundation.sql` | SQL test: user of A cannot select B |
-| 3 | API skeleton: `/health`, auth middleware, `/me`, `/businesses` | `apps/api` | Unauthenticated → 401; wrong business → 403 |
-| 4 | Budget guard + `/settings/budget` | `budget.ts` | ₹499 + ₹2 refused; image gen off refuses |
-| 5 | Audit log writes | in API | Login/switch rows appear |
-| 6 | PWA: login, switcher, dashboard, settings | `apps/web` | Works at 360 px; installable (Lighthouse PWA check) |
-| 7 | CI workflow | `.github/workflows/ci.yml` | Green on push |
-| 8 | Deploy web (Pages) + API (Render) | Live URLs | Owner logs in on own phone |
-| 9 | Verify review app still works | — | Existing `/api/generate-review` unchanged |
+| 1 | Add `.gitignore`, `.env.example` | Safe repo | `.env` can't be committed |
+| 2 | Migration: two tables, rules, seed | `supabase/migrations/0001_foundation.sql` | Separation tests pass |
+| 3 | Phone app scaffold + PWA manifest | `apps/web` | Builds; installable |
+| 4 | Login screen (email code) | `Login.tsx` | Wrong code rejected; sign-up blocked |
+| 5 | Business switcher + combined view + empty dashboard | `Dashboard.tsx`, `BusinessSwitcher.tsx` | Shows only linked businesses |
+| 6 | CI workflow | `.github/workflows/ci.yml` | Green on push |
+| 7 | Create free Supabase project, apply migration, disable sign-up | Live database | Owner linked to both businesses |
+| 8 | Deploy to Cloudflare Pages | Live URL | Owner logs in on own phone |
+| 9 | Confirm review app unchanged | `git diff` shows no changes to `server.js`, `public/`, root `package.json` | Empty diff |
+
+Steps 7–8 need you to create the two free accounts (or share access); I will walk you through each screen.
 
 ---
 
-## 12. Completion criteria (Phase 1 is done when…)
+## 11. Completion criteria
 
 - [ ] Owner signs in on an Android phone at the live URL and installs the app.
-- [ ] Switching business changes the dashboard header and data source.
-- [ ] Automated tests prove: no cross-business reads, 401/403 behaviour, budget refusal.
-- [ ] No secret in the repository; `.env` ignored.
-- [ ] CI green.
-- [ ] Monthly cost shown in dashboard: **₹0**, and actual bills: ₹0.
-- [ ] Existing review app unaffected.
+- [ ] Switcher shows both businesses + Combined; each view shows only its own business.
+- [ ] Separation tests pass in CI (cross-business read blocked, logged-out read blocked, writes blocked).
+- [ ] No secret in the repository.
+- [ ] Review app files unchanged (empty diff).
+- [ ] Bills: ₹0. No card entered anywhere.
 
 ---
 
-## 13. Risks in Phase 1
+## 12. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Supabase free project pauses after 7 days idle ✅ | Owner uses the app; from Phase 4 the scheduler touches the DB daily. A free GitHub Actions daily ping as backup. |
-| Render free sleeps | Accepted in Phase 1; replaced by always-on server in Phase 4. |
-| A free service changes its terms | All hosts are swappable (Docker image, standard Postgres). |
-| Oracle needs card verification | Not needed until Phase 4; decision deferred to you. |
-
----
-
-## 14. Owner actions before build starts (Phase 0, all ₹0)
-
-1. Approve this Phase 1 plan and the dependency list (§5).
-2. Create Supabase and Cloudflare accounts (no card) — or allow me to guide you step by step.
-3. Confirm both Instagram accounts are **Professional** and linked to each shop's Facebook Page.
-4. Submit Google Business Profile "Application for Basic API Access" (slowest item, ~14 days).
-5. Decide on the existing review app (keep as is / change to "own words" / remove) — not blocking Phase 1.
+| A signup asks for a card | Stop and ask owner; use a card-free fallback host. |
+| Supabase free project pauses after 7 days without activity ✅ | Owner opens the app weekly; resume is one click in the dashboard; from Phase 4 the scheduler keeps it active. |
+| Free-plan email limits | One owner only; enough for Phase 1. |
+| Free service changes terms | Standard Postgres + static files — portable to other hosts. |
