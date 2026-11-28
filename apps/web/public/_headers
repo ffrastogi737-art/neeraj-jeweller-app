@@ -1,0 +1,24 @@
+# Cloudflare Pages response headers (copied to dist/_headers by `vite build`).
+# Each header must stay on ONE line (Cloudflare Pages does not support wrapped values).
+#
+# BEFORE DEPLOYING: replace the placeholder host in connect-src,
+#   https://replace-with-project-ref.invalid
+# with the real project address, https://<project-ref>.supabase.co
+# (exact host only, no wildcard). No live Supabase project exists yet, so the
+# placeholder is deliberate: ".invalid" can never resolve, so until it is replaced
+# the app can reach nothing but itself and login will fail closed.
+#
+# Policy notes (see docs/PHASE1_PLAN.md section 13):
+#  - script-src / style-src are 'self' only: the built page has no inline script or style.
+#  - connect-src is the app itself plus the one Supabase host (REST + auth). Realtime
+#    (wss://) is not used in Phase 1; add it only when a feature needs it.
+#  - The service worker (sw.js) and registerSW.js are same-origin, covered by 'self'.
+#  - Permissions-Policy turns off camera and microphone: revisit in Phase 3 if the app
+#    ever opens the camera directly (a normal file picker does not need it).
+
+/*
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://replace-with-project-ref.invalid; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()
