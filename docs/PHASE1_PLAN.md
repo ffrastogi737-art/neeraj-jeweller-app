@@ -1,7 +1,7 @@
 # Phase 1 Plan — Foundation (₹0)
 
-**Status:** Plan for owner approval. Nothing built, installed or purchased.
-**Date:** 28 November 2026 (revision 4)
+**Status:** Revision 4 approved by owner. Phase 1 built on the development branch — **not deployed, not merged**.
+**Date:** 28 November 2026 (revision 4, updated to match the build)
 **Builds on:** [ARCHITECTURE_AUDIT.md](./ARCHITECTURE_AUDIT.md)
 
 Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the account is created.
@@ -9,7 +9,8 @@ Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the ac
 ### Revision history
 - **Rev 2:** removed backend server (Render may ask for card verification); root `package.json` left untouched; scope cut to login + business separation + dashboard foundation.
 - **Rev 3:** exact owner-account creation steps with public sign-up disabled; Supabase default email limits (team members only, 2 emails/hour); corrected inactivity-pause policy and a ₹0 keep-alive; strict card stop rule; review-app guarantee restated.
-- **Rev 4:** keep-alive moved from a GitHub scheduled workflow to a Cloudflare Worker cron (GitHub schedules run only on the default branch, and nothing is merged to main without approval); `keepalive()` hardened to Supabase's recommended pattern; keep-alive stated as best-effort.
+- **Rev 4 (approved):** keep-alive moved from a GitHub scheduled workflow to a Cloudflare Worker cron (GitHub schedules run only on the default branch, and nothing is merged to main without approval); `keepalive()` hardened to Supabase's recommended pattern; keep-alive stated as best-effort.
+- **Build update:** sections 3, 6, 7, 9, 10, 11, 13 and 14 updated to match the files actually built; differences listed in §17.
 
 ---
 
@@ -61,7 +62,7 @@ Backend server, budget guard, audit log, settings screen, staff logins, custom e
 - **No data affected:** the review app has no database; its environment variables (`GEMINI_API_KEY`, `GROQ_API_KEY`, `GOOGLE_REVIEW_URL`, `PORT`) are not changed.
 - **Behaviour unchanged:** `server.js` serves only `public/`, so new folders (`apps/`, `supabase/`) are never served or loaded by it.
 - **New files only in:** `apps/web/`, `supabase/`, `docs/`, `.github/workflows/`, plus a new root `.gitignore` and `.env.example` (neither is read by the review app).
-- **Proof at the end of Phase 1:** `git diff <start-commit> -- server.js public package.json` must be empty; this check also runs in CI.
+- **Proof:** `git diff dcf4bf6 -- server.js public package.json` must be empty (`dcf4bf6` = last commit before Phase 1); this check runs in CI on every push.
 - Work stays on a separate branch; nothing is merged to the main branch without the owner's approval.
 
 ---
@@ -97,17 +98,24 @@ neeraj-jeweller-app/
 ├─ server.js, public/, package.json   ← existing review app — NOT modified
 ├─ apps/web/                          ← new phone app (own package.json)
 │  ├─ package.json
-│  ├─ index.html, vite.config.ts
-│  ├─ public/manifest.webmanifest, icons
+│  ├─ package-lock.json
+│  ├─ index.html, tsconfig.json
+│  ├─ vite.config.ts                  ← also generates the PWA manifest
+│  ├─ public/icons/icon-192.png, icon-512.png   ← placeholders until Phase 2
 │  └─ src/
+│     ├─ main.tsx, App.tsx, index.css
 │     ├─ supabase.ts                  ← Supabase client (public anon key only)
+│     ├─ lib.ts, lib.test.ts          ← selection/resend/error helpers + unit tests
 │     ├─ pages/Login.tsx
 │     ├─ pages/Dashboard.tsx
 │     └─ components/BusinessSwitcher.tsx
 ├─ supabase/
-│  ├─ config.toml                     ← enable_signup = false
-│  ├─ migrations/0001_foundation.sql  ← tables + separation rules + seed + keep-alive
-│  └─ tests/separation.test.sql       ← database tests (pgTAP, built into Supabase CLI)
+│  ├─ config.jsonc                    ← enable_signup: false, resend interval 60 s
+│  ├─ migrations/20261128000000_foundation.sql  ← tables + separation rules + seed + keep-alive
+│  ├─ owner_link.sql                  ← one-time owner link (§7.2 step 5), run by owner; not a migration
+│  └─ tests/
+│     ├─ separation.test.sql          ← 23 plain-SQL assertions, run with psql
+│     └─ local_supabase_stub.sql      ← test-only stand-in for Supabase auth/roles on plain Postgres
 ├─ docs/
 ├─ .github/workflows/
 │  └─ ci.yml                          ← tests + review-app-untouched check
@@ -129,9 +137,9 @@ neeraj-jeweller-app/
 ### 7.2 Step by step
 1. **Owner creates the Supabase account using the owner email.** That makes the owner email the organisation owner — a team member — so Supabase's free default sender is allowed to deliver codes to it. No paid or custom SMTP needed.
 2. Owner creates one Free project (region: Mumbai `ap-south-1` ⚠️ if offered on Free).
-3. In **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up"; keep Email enabled. (Also set in `supabase/config.toml` as `enable_signup = false` so it is in Git.)
+3. In **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up"; keep Email enabled. (Also set in `supabase/config.jsonc` as `"enable_signup": false` so it is in Git.)
 4. In **Authentication → Users → Add user → Create new user**: enter the owner email and tick **Auto Confirm User**. This creates the account directly from the dashboard, **sends no email**, and works while sign-up is disabled. No password is needed for code login; if the form requires one, use a long random one and do not store it anywhere.
-5. In **SQL Editor**, run the one-time link statement (provided with the migration) that links that user to both businesses as `owner`.
+5. In **SQL Editor**, run `supabase/owner_link.sql` (owner replaces `OWNER_EMAIL_HERE` with their email) to link that user to both businesses as `owner`.
 6. On the phone: open the app → enter owner email → Supabase emails a 6-digit code (counts as **1 of 2 emails/hour**) → enter code → signed in.
 7. The app calls login with `shouldCreateUser: false`, so even a mistake in settings cannot create new accounts from the login screen.
 
@@ -213,12 +221,13 @@ All free and open-source. Installed **only inside `apps/web/`**, never at the re
 | `vite-plugin-pwa` | MIT | Makes it installable on Android ("Add to Home screen") and loads fast |
 | `tailwindcss` + `@tailwindcss/vite` | MIT | Mobile-first styling without writing a lot of CSS |
 | `vitest` | MIT | Runs the app's automated tests |
+| `@types/react`, `@types/react-dom` | MIT | Type definitions TypeScript needs for React (added during build, see §17) |
 
 ### Tools (not npm packages in the app)
 
 | Tool | Licence | Purpose |
 |---|---|---|
-| Supabase CLI (run via `npx supabase`) | MIT | Applies database migrations; runs the separation tests |
+| Supabase CLI 3.4.0 (CI only, via `supabase/setup-cli`) | MIT | Starts a temporary local Supabase database with the migration applied, for the tests |
 | Docker (only inside GitHub's CI machine) | — | Runs a temporary local Supabase so tests never touch real data or the live email quota |
 | Node.js 20+ (already required by review app) | — | Runs the build tools |
 
@@ -227,49 +236,69 @@ The keep-alive Worker uses the built-in `fetch` in Cloudflare Workers — no npm
 ### Deliberately not added
 Backend framework, Redis, ORMs, state-management libraries, UI component kits, analytics/tracking scripts, any AI SDK, any paid SDK, any SMTP/email service.
 
-**Total: 3 runtime packages, 7 development packages, 1 CLI.**
+**Total: 3 runtime packages, 9 development packages, 1 CLI.**
 
 ---
 
 ## 10. Database (Phase 1 objects only)
 
+Exact contents of `supabase/migrations/20261128000000_foundation.sql`:
+
 ```sql
-create table businesses (
+-- Phase 1 foundation: businesses, membership, separation rules, keep-alive.
+-- Apply to the live project only after owner approval.
+
+-- ---------------------------------------------------------------
+-- Businesses and membership
+-- ---------------------------------------------------------------
+create table public.businesses (
   id uuid primary key default gen_random_uuid(),
-  slug text unique not null,          -- 'neeraj' | 'radha-krishna'
+  slug text unique not null,
   name text not null,
-  type text not null check (type in ('gold_silver','artificial')),
+  type text not null check (type in ('gold_silver', 'artificial')),
   created_at timestamptz not null default now()
 );
 
-create table user_business (
-  user_id uuid not null references auth.users on delete cascade,
-  business_id uuid not null references businesses on delete cascade,
-  role text not null check (role in ('owner','staff')),
+create table public.user_business (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  business_id uuid not null references public.businesses (id) on delete cascade,
+  role text not null check (role in ('owner', 'staff')),
   primary key (user_id, business_id)
 );
 
-alter table businesses    enable row level security;
-alter table user_business enable row level security;
+alter table public.businesses enable row level security;
+alter table public.user_business enable row level security;
 
-create policy member_reads_business on businesses for select
-  using (id in (select business_id from user_business where user_id = auth.uid()));
+-- Supabase grants all table privileges to anon/authenticated by default.
+-- Phase 1: logged-out users get nothing; logged-in users may only read.
+revoke all on table public.businesses, public.user_business from public, anon, authenticated;
+grant select on table public.businesses, public.user_business to authenticated;
 
-create policy user_reads_own_links on user_business for select
+create policy member_reads_business on public.businesses
+  for select to authenticated
+  using (id in (select ub.business_id from public.user_business ub where ub.user_id = auth.uid()));
+
+create policy user_reads_own_links on public.user_business
+  for select to authenticated
   using (user_id = auth.uid());
--- No insert/update/delete policies: the phone app cannot change these tables.
--- Every future business table gets the same business_id + policy pattern.
 
--- Keep-alive (§8.2): one row, writable only through the function below.
+-- No insert/update/delete policies or grants: the app cannot change these tables.
+
+insert into public.businesses (slug, name, type) values
+  ('neeraj', 'Neeraj Jewellers', 'gold_silver'),
+  ('radha-krishna', 'Radha Krishna Jewellers', 'artificial');
+
+-- ---------------------------------------------------------------
+-- Keep-alive (best-effort protection against free-plan pausing)
+-- ---------------------------------------------------------------
 create table public.heartbeat (
   id int primary key check (id = 1),
   at timestamptz not null
 );
 insert into public.heartbeat values (1, now());
 alter table public.heartbeat enable row level security;  -- no policies
-revoke all on table public.heartbeat from public, anon, authenticated;  -- no direct access
+revoke all on table public.heartbeat from public, anon, authenticated;
 
--- Supabase-recommended pattern: SECURITY DEFINER + empty search_path + fully qualified names.
 create function public.keepalive()
   returns void
   language sql
@@ -283,15 +312,16 @@ $$;
 -- Supabase grants EXECUTE on new public functions to anon/authenticated by default,
 -- so revoking from PUBLIC alone is not enough.
 revoke execute on function public.keepalive() from public, anon, authenticated;
-grant  execute on function public.keepalive() to anon;   -- the only role the Worker uses
+grant execute on function public.keepalive() to anon;
 ```
 
 **Seed:** the two businesses. The owner link (§7.2 step 5) is run once after the owner user exists.
 
 **Separation tests (`supabase/tests/separation.test.sql`):**
-- A user linked only to Neeraj sees 1 business, never Radha Krishna.
-- A logged-out request sees 0 businesses.
-- A logged-in user cannot insert, update or delete businesses or links.
+- A user linked only to Neeraj sees 1 business (Neeraj) and only their own membership; a user linked only to Radha Krishna sees only Radha Krishna.
+- The owner (linked to both) sees 2 businesses — the Combined view; a user with no links sees 0.
+- A logged-out request is **refused** (permission denied) for businesses and memberships.
+- A logged-in user cannot insert, update or delete businesses, or add or delete memberships.
 - `anon` can call `public.keepalive()`; `authenticated` cannot (permission denied).
 - `anon` and `authenticated` cannot select, insert, update or delete `public.heartbeat` directly.
 - `public.keepalive()` takes **zero arguments** (checked in the catalogue: `pronargs = 0`) and has `search_path=""` in its settings (`proconfig`).
@@ -308,7 +338,7 @@ grant  execute on function public.keepalive() to anon;   -- the only role the Wo
 
 ## 11. Security summary
 
-- Email one-time code login; public sign-up disabled in dashboard **and** `config.toml`; login uses `shouldCreateUser: false`.
+- Email one-time code login; public sign-up disabled in dashboard **and** `config.jsonc`; login uses `shouldCreateUser: false`.
 - Phone app holds only the public anon key; the database rules restrict everything. The secret service key is **never** in the app, the repository or GitHub secrets.
 - New `.gitignore` blocks `.env`, `node_modules`, build output.
 - HTTPS provided free by Cloudflare Pages and Supabase.
@@ -328,7 +358,11 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 
 ## 13. Automated checks & hosting (₹0)
 
-- **`ci.yml`** on every push: type-check, app tests, database separation tests (temporary local Supabase in Docker), and the review-app-untouched check (§3).
+- **`ci.yml`** on every push, four jobs:
+  - `review-app-untouched` — §3 check;
+  - `web` — type-check, unit tests, build;
+  - `db-postgres` — migration + database tests on plain Postgres 16 with the test stub;
+  - `db-supabase` — migration + database tests on a temporary local Supabase database (Docker).
 - **Cloudflare Worker cron** once a day (§8.2) — independent of Git branches; nothing merged to `main`.
 - **Cloudflare Pages** builds `apps/web` → `https://<name>.pages.dev`.
 - **Database changes** applied only through migration files, so every change is reviewable in Git.
@@ -340,7 +374,7 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 | # | Task | Output | Check |
 |---|---|---|---|
 | 1 | Add `.gitignore`, `.env.example` | Safe repo | `.env` can't be committed |
-| 2 | Migration: tables, rules, seed, keep-alive | `supabase/migrations/0001_foundation.sql` | Separation tests pass |
+| 2 | Migration: tables, rules, seed, keep-alive | `supabase/migrations/20261128000000_foundation.sql` | Separation tests pass |
 | 3 | Phone app scaffold + PWA manifest | `apps/web` | Builds; installable |
 | 4 | Login screen (email code, resend limit, 429 message) | `Login.tsx` | Wrong code rejected; unknown email gets no account |
 | 5 | Business switcher + combined view + empty dashboard | `Dashboard.tsx`, `BusinessSwitcher.tsx` | Shows only linked businesses |
@@ -399,7 +433,7 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 
 ## 17. Implementation notes (Phase 1 build, 28 Nov 2026)
 
-Small differences from the plan text, none changing scope or cost:
+Differences between the original rev 4 text and the build (the sections above now describe the build), none changing scope or cost:
 
 | Plan said | Built as | Why |
 |---|---|---|
