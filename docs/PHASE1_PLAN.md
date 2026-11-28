@@ -1,7 +1,7 @@
 # Phase 1 Plan — Foundation (₹0)
 
 **Status:** Plan for owner approval. Nothing built, installed or purchased.
-**Date:** 28 November 2026 (revision 3)
+**Date:** 28 November 2026 (revision 4)
 **Builds on:** [ARCHITECTURE_AUDIT.md](./ARCHITECTURE_AUDIT.md)
 
 Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the account is created.
@@ -9,6 +9,7 @@ Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the ac
 ### Revision history
 - **Rev 2:** removed backend server (Render may ask for card verification); root `package.json` left untouched; scope cut to login + business separation + dashboard foundation.
 - **Rev 3:** exact owner-account creation steps with public sign-up disabled; Supabase default email limits (team members only, 2 emails/hour); corrected inactivity-pause policy and a ₹0 keep-alive; strict card stop rule; review-app guarantee restated.
+- **Rev 4:** keep-alive moved from a GitHub scheduled workflow to a Cloudflare Worker cron (GitHub schedules run only on the default branch, and nothing is merged to main without approval); `keepalive()` hardened to Supabase's recommended pattern; keep-alive stated as best-effort.
 
 ---
 
@@ -46,7 +47,7 @@ Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the ac
 1. **Authentication** — owner login by email one-time code; public sign-up disabled.
 2. **Business separation** — two business records; every business table carries `business_id`; database rules let a user see only businesses they belong to; automated tests prove it.
 3. **Master Dashboard foundation** — installable phone app (PWA) with login screen, business switcher, combined view and empty dashboard cards.
-4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app, a free daily database keep-alive (§8).
+4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app, a free, best-effort daily database keep-alive (§8).
 
 ### Out of scope (later phases)
 Backend server, budget guard, audit log, settings screen, staff logins, custom email (SMTP), product catalogue, uploads, any AI call, social media connections, scheduler, notifications, image/video processing.
@@ -80,9 +81,10 @@ Applies to Supabase, Cloudflare, GitHub and every later service:
 
 | # | Service | Used for | Card needed? | Cost |
 |---|---|---|---|---|
-| 1 | GitHub (already have) | Code, automated tests, daily keep-alive | No | ₹0 (private repos: 2,000 free Actions minutes/month ⚠️) |
+| 1 | GitHub (already have) | Code, automated tests (on push — runs on any branch) | No | ₹0 (private repos: 2,000 free Actions minutes/month ⚠️) |
 | 2 | **Supabase** Free | Database, login, separation rules | Not expected (most sources say no; one directory site disagrees ⚠️) | ₹0 |
 | 3 | **Cloudflare** Free (Pages only) | Host the phone app at `*.pages.dev` | No — Cloudflare states "no credit card required" for Pages ✅ | ₹0 |
+| 3a | Cloudflare **Workers** Free (same account) | Daily keep-alive cron (§8.2) | Not expected — Workers Free is the default plan ⚠️; **stop rule §4** applies | ₹0 |
 
 The **owner creates the Supabase account with the owner email** — this matters for login emails (§7). Supabase Free allows 2 active projects; Phase 1 uses 1.
 
@@ -108,8 +110,9 @@ neeraj-jeweller-app/
 │  └─ tests/separation.test.sql       ← database tests (pgTAP, built into Supabase CLI)
 ├─ docs/
 ├─ .github/workflows/
-│  ├─ ci.yml                          ← tests + review-app-untouched check
-│  └─ keepalive.yml                   ← daily database activity (§8)
+│  └─ ci.yml                          ← tests + review-app-untouched check
+├─ workers/keepalive/
+│  └─ index.js                        ← ~15-line Cloudflare Worker, daily cron (§8.2); reviewed in Git, pasted into the Cloudflare dashboard
 ├─ .gitignore                         ← new (repo has none today; .env could be committed by mistake)
 └─ .env.example                       ← names of settings only, no values
 ```
@@ -157,15 +160,34 @@ neeraj-jeweller-app/
 - After that period it can no longer be resumed from the dashboard ⚠️ — another reason for the keep-alive and, from Phase 4, regular backups.
 - Paid plans are never paused — **not used; would need owner approval.**
 
-### 8.2 ₹0 keep-alive (included in Phase 1)
-- A tiny `heartbeat` table with one row and a database function `keepalive()` that updates its timestamp — a real write, which is unambiguous database activity.
-- A **GitHub Actions scheduled workflow** (free) calls `keepalive()` **once a day** using the public anon key stored as a GitHub secret. The function can only touch that one timestamp row — it cannot read or change business data.
-- The workflow fails loudly (GitHub emails the owner) if the call fails, which is also an early warning that the project has paused.
-- Limitations, stated honestly:
-  - GitHub may delay scheduled runs; once a day leaves 6 days of margin.
-  - GitHub **disables scheduled workflows after 60 days with no repository activity** on public repos ⚠️ — the owner would get an email and re-enable with one click.
-  - Supabase may change its policy; if a pause still happens, resume from the dashboard — no data is lost.
-- From Phase 4, the always-on server's scheduler adds daily database activity automatically.
+### 8.2 ₹0 keep-alive — **best-effort, not a guarantee**
+
+**Why not GitHub Actions:** GitHub runs `schedule:` workflows **only from the repository's default branch** ✅. Our work stays on a separate branch and nothing is merged into `main` or the default branch changed without the owner's approval, so a scheduled workflow on our branch would **never run**. It has been removed from the plan.
+
+**Chosen approach: Cloudflare Worker with a Cron Trigger (free).**
+- A tiny Worker (`workers/keepalive/index.js`, ~15 lines, no npm packages) runs **once a day** (cron `17 3 * * *` UTC ≈ 08:47 IST) and sends one HTTPS request to Supabase: `POST /rest/v1/rpc/keepalive` with the project's **public** anon/publishable key.
+- It lives in the **same free Cloudflare account** already used for Pages. It runs independently of Git branches, so **nothing is merged into `main`**, and the default branch is not changed.
+- The code is committed on our branch for review, then the **owner pastes it into the Cloudflare dashboard** (Workers → Create → paste → add Cron Trigger → add the key as an encrypted variable). No CLI install. Deployment happens **only after the owner approves**.
+- Free-plan fit: 5 cron triggers per account, 100,000 requests/day, 10 ms CPU per run ✅ — this uses 1 trigger and 1 request/day.
+- `keepalive()` performs a real write (updates one timestamp) — database activity, not just a connection.
+
+**Limitations, stated plainly:**
+1. **Best-effort only.** Supabase does not publish what activity level prevents pausing and may change its policy. A daily write is very likely to be enough but is **not guaranteed**.
+2. Cloudflare cron runs are not guaranteed to the minute and could occasionally be missed ⚠️; once a day leaves ~6 days of margin.
+3. Failures are **not emailed automatically** on the free plan ⚠️ — they appear only in the Worker's logs. Supabase's own pause-warning email (to the owner) is the backstop.
+4. It is one more thing deployed outside the repo: if the Worker code changes in Git, the owner must paste it again.
+5. If Cloudflare Workers asks for a card at any point → **stop rule §4**; we then fall back to option C below.
+
+**Alternatives considered (not chosen):**
+
+| Option | How | Limitation |
+|---|---|---|
+| A. GitHub scheduled workflow on our branch | — | **Does not work**: schedules run only on the default branch. |
+| B. Merge only `keepalive.yml` into `main` | A one-file PR you review and merge | Touches `main`; needs your explicit approval; GitHub also disables schedules after 60 days of no repo activity (public repos) ⚠️. Available if you prefer it — **not done unless you ask**. |
+| C. No automated keep-alive in Phase 1 | Rely on Supabase's warning email; resume from dashboard if paused | App may be down until resumed (data kept, resumable up to 1 year ✅). Acceptable while only the owner uses it. |
+| D. `pg_cron` inside Supabase | Database schedules its own write | Unclear whether internal activity counts toward Supabase's check ⚠️ — not relied on. |
+
+- From Phase 4, the always-on server's scheduler adds daily database activity as well.
 
 ---
 
@@ -200,7 +222,7 @@ All free and open-source. Installed **only inside `apps/web/`**, never at the re
 | Docker (only inside GitHub's CI machine) | — | Runs a temporary local Supabase so tests never touch real data or the live email quota |
 | Node.js 20+ (already required by review app) | — | Runs the build tools |
 
-The keep-alive workflow uses `curl`, already present on GitHub's machines — no extra package.
+The keep-alive Worker uses the built-in `fetch` in Cloudflare Workers — no npm package and no CLI (`wrangler` is **not** installed; code is pasted in the dashboard).
 
 ### Deliberately not added
 Backend framework, Redis, ORMs, state-management libraries, UI component kits, analytics/tracking scripts, any AI SDK, any paid SDK, any SMTP/email service.
@@ -239,15 +261,29 @@ create policy user_reads_own_links on user_business for select
 -- Every future business table gets the same business_id + policy pattern.
 
 -- Keep-alive (§8.2): one row, writable only through the function below.
-create table heartbeat (id int primary key check (id = 1), at timestamptz not null);
-insert into heartbeat values (1, now());
-alter table heartbeat enable row level security;   -- no policies: no direct access
+create table public.heartbeat (
+  id int primary key check (id = 1),
+  at timestamptz not null
+);
+insert into public.heartbeat values (1, now());
+alter table public.heartbeat enable row level security;  -- no policies
+revoke all on table public.heartbeat from public, anon, authenticated;  -- no direct access
 
-create function keepalive() returns void
-  language sql security definer set search_path = public
-  as $$ update heartbeat set at = now() where id = 1 $$;
-revoke all on function keepalive() from public;
-grant execute on function keepalive() to anon;
+-- Supabase-recommended pattern: SECURITY DEFINER + empty search_path + fully qualified names.
+create function public.keepalive()
+  returns void
+  language sql
+  volatile
+  security definer
+  set search_path = ''
+as $$
+  update public.heartbeat set at = now() where id = 1;
+$$;
+
+-- Supabase grants EXECUTE on new public functions to anon/authenticated by default,
+-- so revoking from PUBLIC alone is not enough.
+revoke execute on function public.keepalive() from public, anon, authenticated;
+grant  execute on function public.keepalive() to anon;   -- the only role the Worker uses
 ```
 
 **Seed:** the two businesses. The owner link (§7.2 step 5) is run once after the owner user exists.
@@ -256,7 +292,17 @@ grant execute on function keepalive() to anon;
 - A user linked only to Neeraj sees 1 business, never Radha Krishna.
 - A logged-out request sees 0 businesses.
 - A logged-in user cannot insert, update or delete businesses or links.
-- `anon` can call `keepalive()` but cannot read `heartbeat`, `businesses` or `user_business`.
+- `anon` can call `public.keepalive()`; `authenticated` cannot (permission denied).
+- `anon` and `authenticated` cannot select, insert, update or delete `public.heartbeat` directly.
+- `public.keepalive()` takes **zero arguments** (checked in the catalogue: `pronargs = 0`) and has `search_path=""` in its settings (`proconfig`).
+- After calling `keepalive()`, every business table is unchanged (row count and contents compared before/after).
+
+**What `keepalive()` can and cannot do — confirmed by design and by the tests above:**
+- **No parameters:** declared `keepalive()` with no arguments, so a caller cannot pass any input.
+- **One operation only:** its body is a single fixed `UPDATE public.heartbeat SET at = now() WHERE id = 1` — no dynamic SQL, no `EXECUTE`, no other statements, returns nothing.
+- **No business data:** it does not reference `businesses`, `user_business` or any other table; with `search_path = ''` no unqualified name can be redirected to another object.
+- **Who can call it:** only `anon` (plus the database owner/service roles that Supabase always has). Worst case if someone else obtains the public anon key: they can refresh one timestamp — they gain no data and change nothing else.
+- Supabase's security advisor will list it as "anon can execute a security definer function" (lint 0028) — **expected and intentional**, recorded here.
 
 ---
 
@@ -283,7 +329,7 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 ## 13. Automated checks & hosting (₹0)
 
 - **`ci.yml`** on every push: type-check, app tests, database separation tests (temporary local Supabase in Docker), and the review-app-untouched check (§3).
-- **`keepalive.yml`** once a day (§8.2).
+- **Cloudflare Worker cron** once a day (§8.2) — independent of Git branches; nothing merged to `main`.
 - **Cloudflare Pages** builds `apps/web` → `https://<name>.pages.dev`.
 - **Database changes** applied only through migration files, so every change is reviewable in Git.
 
@@ -300,7 +346,7 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 | 5 | Business switcher + combined view + empty dashboard | `Dashboard.tsx`, `BusinessSwitcher.tsx` | Shows only linked businesses |
 | 6 | CI workflow incl. review-app-untouched check | `ci.yml` | Green on push |
 | 7 | Owner creates Supabase account + project (§7.2 steps 1–5), applies migration | Live database | **Stop rule §4** if card asked; owner linked to both businesses |
-| 8 | Keep-alive workflow + GitHub secret | `keepalive.yml` | First run updates `heartbeat.at` |
+| 8 | Keep-alive Worker: code committed for review; owner pastes into Cloudflare + adds cron and key (after approval) | `workers/keepalive/index.js` | **Stop rule §4** if card asked; first run updates `heartbeat.at` |
 | 9 | Owner creates Cloudflare account; deploy to Pages | Live URL | **Stop rule §4** if card asked; owner logs in on own phone |
 | 10 | Confirm review app unchanged | empty `git diff` | §3 |
 
@@ -314,7 +360,8 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 - [ ] Switcher shows both businesses + Combined; each view shows only its own business.
 - [ ] Separation tests pass in CI.
 - [ ] Unknown email on the login screen does not create an account.
-- [ ] Keep-alive has run successfully at least once.
+- [ ] Keep-alive Worker has run successfully at least once (best-effort; not a guarantee against pausing).
+- [ ] Nothing merged into `main`; default branch unchanged.
 - [ ] No secret in the repository.
 - [ ] Review app files unchanged (empty diff).
 - [ ] Bills: ₹0. No card entered anywhere. No paid service activated.
@@ -329,7 +376,7 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 | 2 emails/hour limit hit | Sessions persist; resend throttle; wait an hour. |
 | Owner email not receiving codes | Must be the Supabase account email (team member); check spam folder. |
 | Project pauses despite keep-alive | Resume from dashboard (data kept, up to 1 year); investigate why keep-alive failed. |
-| GitHub disables the scheduled workflow | GitHub emails the owner; one-click re-enable. |
+| Keep-alive Worker misses runs or fails silently | Best-effort only; Supabase's pause-warning email is the backstop; resume from dashboard. |
 | Free service changes terms | Standard Postgres + static files — portable to other hosts. |
 
 ---
@@ -342,4 +389,8 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 - Supabase — Project pausing: https://supabase.com/docs/guides/platform/project-pausing
 - Supabase — Free project pausing FAQ: https://supabase.com/kb/faqs/platform/free-project-pausing
 - Supabase staff on what counts as activity: https://github.com/orgs/supabase/discussions/13121
+- Supabase — Database functions (security definer, search_path, revoking execute): https://supabase.com/docs/guides/database/functions
+- Cloudflare — Cron Triggers: https://developers.cloudflare.com/workers/configuration/cron-triggers/
+- Cloudflare — Workers limits (5 cron triggers/account on Free): https://developers.cloudflare.com/workers/platform/limits
+- GitHub — schedule event runs on the default branch: https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule
 - Cloudflare Pages ("no credit card required"): https://www.cloudflare.com/developer-platform/pages/
