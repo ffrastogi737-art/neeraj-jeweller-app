@@ -1,15 +1,14 @@
 # Phase 1 Plan — Foundation (₹0)
 
 **Status:** Plan for owner approval. Nothing built, installed or purchased.
-**Date:** 28 November 2026 (revision 2)
+**Date:** 28 November 2026 (revision 3)
 **Builds on:** [ARCHITECTURE_AUDIT.md](./ARCHITECTURE_AUDIT.md)
 
-Legend: ✅ verified · ⚠️ to confirm when the account is created.
+Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the account is created.
 
-### Revision 2 changes (after owner's four conditions)
-1. **No backend server in Phase 1.** Render was removed: some Render accounts are asked for card verification. The phone app talks directly to Supabase, and Supabase's database isolation rules (RLS) enforce business separation. A backend server is added in Phase 3, when AI calls need server-side secrets.
-2. **Root `package.json` is not touched.** It belongs to the existing review app. The new app has its own `package.json` inside `apps/web/`.
-3. **Scope reduced to login + business separation + dashboard foundation.** Budget guard, audit log and settings screen moved to the phases that first need them (Phase 3/4).
+### Revision history
+- **Rev 2:** removed backend server (Render may ask for card verification); root `package.json` left untouched; scope cut to login + business separation + dashboard foundation.
+- **Rev 3:** exact owner-account creation steps with public sign-up disabled; Supabase default email limits (team members only, 2 emails/hour); corrected inactivity-pause policy and a ₹0 keep-alive; strict card stop rule; review-app guarantee restated.
 
 ---
 
@@ -47,31 +46,49 @@ Legend: ✅ verified · ⚠️ to confirm when the account is created.
 1. **Authentication** — owner login by email one-time code; public sign-up disabled.
 2. **Business separation** — two business records; every business table carries `business_id`; database rules let a user see only businesses they belong to; automated tests prove it.
 3. **Master Dashboard foundation** — installable phone app (PWA) with login screen, business switcher, combined view and empty dashboard cards.
-4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app.
+4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app, a free daily database keep-alive (§8).
 
 ### Out of scope (later phases)
-Backend server, budget guard, audit log, settings screen, product catalogue, uploads, any AI call, social media connections, scheduler, notifications, image/video processing.
-
-### Existing review app — not modified
-`server.js`, `public/`, the root `package.json` and their behaviour stay exactly as they are. New files go only in: `apps/web/`, `supabase/`, `docs/`, `.github/workflows/`, plus a new root `.gitignore` and `.env.example`. The review app has no database, so there is no review-app data to change. Work happens on a separate branch; nothing is merged to your main branch without your approval.
+Backend server, budget guard, audit log, settings screen, staff logins, custom email (SMTP), product catalogue, uploads, any AI call, social media connections, scheduler, notifications, image/video processing.
 
 ---
 
-## 3. Free accounts needed for Phase 1
+## 3. Existing review app — guaranteed untouched
+
+- **Not modified:** `server.js`, the `public/` folder, the root `package.json` — not edited, moved, renamed, reformatted or deleted.
+- **No new dependencies** are added to the root `package.json`; nothing is installed at the repository root.
+- **No data affected:** the review app has no database; its environment variables (`GEMINI_API_KEY`, `GROQ_API_KEY`, `GOOGLE_REVIEW_URL`, `PORT`) are not changed.
+- **Behaviour unchanged:** `server.js` serves only `public/`, so new folders (`apps/`, `supabase/`) are never served or loaded by it.
+- **New files only in:** `apps/web/`, `supabase/`, `docs/`, `.github/workflows/`, plus a new root `.gitignore` and `.env.example` (neither is read by the review app).
+- **Proof at the end of Phase 1:** `git diff <start-commit> -- server.js public package.json` must be empty; this check also runs in CI.
+- Work stays on a separate branch; nothing is merged to the main branch without the owner's approval.
+
+---
+
+## 4. Strict account-verification rule
+
+Applies to Supabase, Cloudflare, GitHub and every later service:
+
+1. If any signup, project-creation or deploy screen **asks for card details, billing details, a payment method, a trial or an upgrade — stop immediately.**
+2. **No card details are entered.** No paid plan, add-on, trial or "spend cap off" setting is activated.
+3. The owner is told exactly which screen asked and why; the owner decides the next step.
+4. Card-free alternatives are proposed only after stopping, and nothing is switched without the owner's approval.
+
+---
+
+## 5. Free accounts needed for Phase 1
 
 | # | Service | Used for | Card needed? | Cost |
 |---|---|---|---|---|
-| 1 | GitHub (already have) | Code + automated tests | No | ₹0 (private repos: 2,000 free CI minutes/month ⚠️) |
-| 2 | **Supabase** Free | Database, login, separation rules | No — most sources incl. pricing page; one directory site disagrees ⚠️ | ₹0 |
+| 1 | GitHub (already have) | Code, automated tests, daily keep-alive | No | ₹0 (private repos: 2,000 free Actions minutes/month ⚠️) |
+| 2 | **Supabase** Free | Database, login, separation rules | Not expected (most sources say no; one directory site disagrees ⚠️) | ₹0 |
 | 3 | **Cloudflare** Free (Pages only) | Host the phone app at `*.pages.dev` | No — Cloudflare states "no credit card required" for Pages ✅ | ₹0 |
 
-**Stop rule:** if any signup screen asks for a card, we stop and you decide. Fallback for hosting the phone app without a card: Supabase or Netlify free static hosting ⚠️ — checked only if needed.
-
-Accounts for later phases (Oracle, R2, Meta app, Google Cloud/GBP form, Gemini key) are **not** created in Phase 1, except the GBP access form, which you may submit early because Google takes ~14 days — it costs nothing and needs no card.
+The **owner creates the Supabase account with the owner email** — this matters for login emails (§7). Supabase Free allows 2 active projects; Phase 1 uses 1.
 
 ---
 
-## 4. Project structure (new files only)
+## 6. Project structure (new files only)
 
 ```
 neeraj-jeweller-app/
@@ -86,20 +103,75 @@ neeraj-jeweller-app/
 │     ├─ pages/Dashboard.tsx
 │     └─ components/BusinessSwitcher.tsx
 ├─ supabase/
-│  ├─ config.toml
-│  ├─ migrations/0001_foundation.sql  ← tables + separation rules + seed
+│  ├─ config.toml                     ← enable_signup = false
+│  ├─ migrations/0001_foundation.sql  ← tables + separation rules + seed + keep-alive
 │  └─ tests/separation.test.sql       ← database tests (pgTAP, built into Supabase CLI)
 ├─ docs/
-├─ .github/workflows/ci.yml
+├─ .github/workflows/
+│  ├─ ci.yml                          ← tests + review-app-untouched check
+│  └─ keepalive.yml                   ← daily database activity (§8)
 ├─ .gitignore                         ← new (repo has none today; .env could be committed by mistake)
 └─ .env.example                       ← names of settings only, no values
 ```
 
 ---
 
-## 5. Packages and dependencies (needs your approval)
+## 7. Authentication — how the first owner account is created
 
-All free and open-source. Installed **only inside `apps/web/`**, never into the review app. Nothing installed until you approve.
+### 7.1 Facts this design accounts for
+- **Default email sender only delivers to members of the Supabase organisation's team.** Any other address gets "Email address not authorized." ✅
+- **Default email sender rate limit: 2 emails per hour, for the whole project** (Supabase's rate-limits page; the SMTP page has shown a different figure, so we plan for the stricter 2/hour). Over the limit, login returns error `over_email_send_rate_limit` (HTTP 429). ✅
+- With public sign-up disabled, a login request for an unknown email does **not** create an account. ✅
+
+### 7.2 Step by step
+1. **Owner creates the Supabase account using the owner email.** That makes the owner email the organisation owner — a team member — so Supabase's free default sender is allowed to deliver codes to it. No paid or custom SMTP needed.
+2. Owner creates one Free project (region: Mumbai `ap-south-1` ⚠️ if offered on Free).
+3. In **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up"; keep Email enabled. (Also set in `supabase/config.toml` as `enable_signup = false` so it is in Git.)
+4. In **Authentication → Users → Add user → Create new user**: enter the owner email and tick **Auto Confirm User**. This creates the account directly from the dashboard, **sends no email**, and works while sign-up is disabled. No password is needed for code login; if the form requires one, use a long random one and do not store it anywhere.
+5. In **SQL Editor**, run the one-time link statement (provided with the migration) that links that user to both businesses as `owner`.
+6. On the phone: open the app → enter owner email → Supabase emails a 6-digit code (counts as **1 of 2 emails/hour**) → enter code → signed in.
+7. The app calls login with `shouldCreateUser: false`, so even a mistake in settings cannot create new accounts from the login screen.
+
+### 7.3 Staying inside 2 emails per hour
+- A successful login keeps you signed in on that phone (Supabase refreshes the session automatically); **you do not need a code every time** you open the app — only on a new device, after signing out, or if the session is revoked.
+- Login screen allows **one "resend code" per 60 seconds** and shows a clear message on the 429 error: *"Too many code requests. Please wait up to an hour and try again."*
+- Normal use (one phone, occasional new login) needs **far fewer than 2 emails/hour**.
+- Separation tests in CI run against a **local** Supabase with emails captured locally — they never use the live project's email quota.
+
+### 7.4 Known limits (accepted for Phase 1)
+- **Only the owner can log in in Phase 1.** Staff emails would also have to be Supabase organisation team members to receive codes, which would give them access to the Supabase dashboard (the whole database). We will **not** do that.
+- When staff logins are needed (Phase 2+), the option is a free custom SMTP sender. Examples to evaluate then: Brevo free plan, or a Gmail account's SMTP with an app password ⚠️. **Not set up without the owner's approval**, and only if it is free and needs no card.
+- If you are ever locked out by the 2/hour limit, waiting an hour fixes it; the Supabase dashboard (logged in with the owner's own Supabase account) remains available throughout.
+
+---
+
+## 8. Supabase inactivity — corrected
+
+**Correction to rev 2:** "Opening the app once a week" is **not** a reliable way to prevent pausing and has been removed.
+
+### 8.1 Actual policy (Supabase docs, as of Nov 2026)
+- A **Free** project is paused when it has **too little database activity over a 7-day period.** ✅ Supabase does not publish the exact threshold; staff have said it counts real database activity (queries/transactions), not just connections ⚠️.
+- Supabase emails a warning before pausing and a notice when it pauses ✅ (to the Supabase account email, i.e. the owner).
+- **While paused:** the phone app cannot log in or load data; the review app is unaffected (it does not use Supabase).
+- **Data is kept.** A paused project can be **resumed from the dashboard (select project → Resume) for up to 1 year after pausing**, returning with its data and settings ✅. Resume takes a few minutes.
+- After that period it can no longer be resumed from the dashboard ⚠️ — another reason for the keep-alive and, from Phase 4, regular backups.
+- Paid plans are never paused — **not used; would need owner approval.**
+
+### 8.2 ₹0 keep-alive (included in Phase 1)
+- A tiny `heartbeat` table with one row and a database function `keepalive()` that updates its timestamp — a real write, which is unambiguous database activity.
+- A **GitHub Actions scheduled workflow** (free) calls `keepalive()` **once a day** using the public anon key stored as a GitHub secret. The function can only touch that one timestamp row — it cannot read or change business data.
+- The workflow fails loudly (GitHub emails the owner) if the call fails, which is also an early warning that the project has paused.
+- Limitations, stated honestly:
+  - GitHub may delay scheduled runs; once a day leaves 6 days of margin.
+  - GitHub **disables scheduled workflows after 60 days with no repository activity** on public repos ⚠️ — the owner would get an email and re-enable with one click.
+  - Supabase may change its policy; if a pause still happens, resume from the dashboard — no data is lost.
+- From Phase 4, the always-on server's scheduler adds daily database activity automatically.
+
+---
+
+## 9. Packages and dependencies (needs your approval)
+
+All free and open-source. Installed **only inside `apps/web/`**, never at the repository root or into the review app. Nothing installed until you approve.
 
 ### Runtime packages (shipped in the phone app)
 
@@ -125,17 +197,19 @@ All free and open-source. Installed **only inside `apps/web/`**, never into the 
 | Tool | Licence | Purpose |
 |---|---|---|
 | Supabase CLI (run via `npx supabase`) | MIT | Applies database migrations; runs the separation tests |
-| Docker (only inside GitHub's CI machine) | — | Runs a temporary local Supabase so tests never touch real data |
+| Docker (only inside GitHub's CI machine) | — | Runs a temporary local Supabase so tests never touch real data or the live email quota |
 | Node.js 20+ (already required by review app) | — | Runs the build tools |
 
+The keep-alive workflow uses `curl`, already present on GitHub's machines — no extra package.
+
 ### Deliberately not added
-Backend framework (Fastify/Express for new code), Redis, ORMs, state-management libraries, UI component kits, analytics/tracking scripts, any AI SDK, any paid SDK.
+Backend framework, Redis, ORMs, state-management libraries, UI component kits, analytics/tracking scripts, any AI SDK, any paid SDK, any SMTP/email service.
 
 **Total: 3 runtime packages, 7 development packages, 1 CLI.**
 
 ---
 
-## 6. Database (Phase 1 tables only)
+## 10. Database (Phase 1 objects only)
 
 ```sql
 create table businesses (
@@ -153,7 +227,7 @@ create table user_business (
   primary key (user_id, business_id)
 );
 
-alter table businesses   enable row level security;
+alter table businesses    enable row level security;
 alter table user_business enable row level security;
 
 create policy member_reads_business on businesses for select
@@ -163,31 +237,42 @@ create policy user_reads_own_links on user_business for select
   using (user_id = auth.uid());
 -- No insert/update/delete policies: the phone app cannot change these tables.
 -- Every future business table gets the same business_id + policy pattern.
+
+-- Keep-alive (§8.2): one row, writable only through the function below.
+create table heartbeat (id int primary key check (id = 1), at timestamptz not null);
+insert into heartbeat values (1, now());
+alter table heartbeat enable row level security;   -- no policies: no direct access
+
+create function keepalive() returns void
+  language sql security definer set search_path = public
+  as $$ update heartbeat set at = now() where id = 1 $$;
+revoke all on function keepalive() from public;
+grant execute on function keepalive() to anon;
 ```
 
-**Seed:** the two businesses. After your first login, your user is linked to both as `owner` with one SQL statement run once from the Supabase dashboard.
+**Seed:** the two businesses. The owner link (§7.2 step 5) is run once after the owner user exists.
 
 **Separation tests (`supabase/tests/separation.test.sql`):**
 - A user linked only to Neeraj sees 1 business, never Radha Krishna.
 - A logged-out request sees 0 businesses.
 - A logged-in user cannot insert, update or delete businesses or links.
+- `anon` can call `keepalive()` but cannot read `heartbeat`, `businesses` or `user_business`.
 
 ---
 
-## 7. Login & security
+## 11. Security summary
 
-- Supabase **email one-time code** — no password to remember or leak.
-- **Public sign-up disabled** in Supabase settings; only invited emails can log in.
-- The phone app holds only Supabase's *public* (anon) key, which is safe to ship because the database rules above restrict everything. The secret service key is **never** in the app or the repository.
+- Email one-time code login; public sign-up disabled in dashboard **and** `config.toml`; login uses `shouldCreateUser: false`.
+- Phone app holds only the public anon key; the database rules restrict everything. The secret service key is **never** in the app, the repository or GitHub secrets.
 - New `.gitignore` blocks `.env`, `node_modules`, build output.
 - HTTPS provided free by Cloudflare Pages and Supabase.
-- Note: Supabase's built-in email sender is rate-limited on the free plan (a few emails per hour ⚠️) — fine for one owner; no paid email service needed.
+- No staff are added to the Supabase organisation.
 
 ---
 
-## 8. Phone app screens
+## 12. Phone app screens
 
-1. **Login** — enter email → enter 6-digit code.
+1. **Login** — email → 6-digit code; resend limited to once per 60 s; clear message on rate limit.
 2. **Dashboard** — top bar with switcher: *Neeraj Jewellers / Radha Krishna Jewellers / Combined*. Empty cards: "Products", "Upcoming posts", "Awaiting approval", each saying "Coming in Phase X".
 3. Selected business is remembered on the phone between visits.
 
@@ -195,48 +280,66 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 
 ---
 
-## 9. Automated checks & hosting (₹0)
+## 13. Automated checks & hosting (₹0)
 
-- **GitHub Actions** on every push: type-check, app tests, database separation tests (temporary local Supabase in Docker). Runs only on GitHub's free minutes.
+- **`ci.yml`** on every push: type-check, app tests, database separation tests (temporary local Supabase in Docker), and the review-app-untouched check (§3).
+- **`keepalive.yml`** once a day (§8.2).
 - **Cloudflare Pages** builds `apps/web` → `https://<name>.pages.dev`.
 - **Database changes** applied only through migration files, so every change is reviewable in Git.
 
 ---
 
-## 10. Task breakdown
+## 14. Task breakdown
 
 | # | Task | Output | Check |
 |---|---|---|---|
 | 1 | Add `.gitignore`, `.env.example` | Safe repo | `.env` can't be committed |
-| 2 | Migration: two tables, rules, seed | `supabase/migrations/0001_foundation.sql` | Separation tests pass |
+| 2 | Migration: tables, rules, seed, keep-alive | `supabase/migrations/0001_foundation.sql` | Separation tests pass |
 | 3 | Phone app scaffold + PWA manifest | `apps/web` | Builds; installable |
-| 4 | Login screen (email code) | `Login.tsx` | Wrong code rejected; sign-up blocked |
+| 4 | Login screen (email code, resend limit, 429 message) | `Login.tsx` | Wrong code rejected; unknown email gets no account |
 | 5 | Business switcher + combined view + empty dashboard | `Dashboard.tsx`, `BusinessSwitcher.tsx` | Shows only linked businesses |
-| 6 | CI workflow | `.github/workflows/ci.yml` | Green on push |
-| 7 | Create free Supabase project, apply migration, disable sign-up | Live database | Owner linked to both businesses |
-| 8 | Deploy to Cloudflare Pages | Live URL | Owner logs in on own phone |
-| 9 | Confirm review app unchanged | `git diff` shows no changes to `server.js`, `public/`, root `package.json` | Empty diff |
+| 6 | CI workflow incl. review-app-untouched check | `ci.yml` | Green on push |
+| 7 | Owner creates Supabase account + project (§7.2 steps 1–5), applies migration | Live database | **Stop rule §4** if card asked; owner linked to both businesses |
+| 8 | Keep-alive workflow + GitHub secret | `keepalive.yml` | First run updates `heartbeat.at` |
+| 9 | Owner creates Cloudflare account; deploy to Pages | Live URL | **Stop rule §4** if card asked; owner logs in on own phone |
+| 10 | Confirm review app unchanged | empty `git diff` | §3 |
 
-Steps 7–8 need you to create the two free accounts (or share access); I will walk you through each screen.
+Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter details on the owner's accounts.
 
 ---
 
-## 11. Completion criteria
+## 15. Completion criteria
 
-- [ ] Owner signs in on an Android phone at the live URL and installs the app.
+- [ ] Owner signs in on an Android phone at the live URL with an emailed code and installs the app.
 - [ ] Switcher shows both businesses + Combined; each view shows only its own business.
-- [ ] Separation tests pass in CI (cross-business read blocked, logged-out read blocked, writes blocked).
+- [ ] Separation tests pass in CI.
+- [ ] Unknown email on the login screen does not create an account.
+- [ ] Keep-alive has run successfully at least once.
 - [ ] No secret in the repository.
 - [ ] Review app files unchanged (empty diff).
-- [ ] Bills: ₹0. No card entered anywhere.
+- [ ] Bills: ₹0. No card entered anywhere. No paid service activated.
 
 ---
 
-## 12. Risks
+## 16. Risks
 
 | Risk | Mitigation |
 |---|---|
-| A signup asks for a card | Stop and ask owner; use a card-free fallback host. |
-| Supabase free project pauses after 7 days without activity ✅ | Owner opens the app weekly; resume is one click in the dashboard; from Phase 4 the scheduler keeps it active. |
-| Free-plan email limits | One owner only; enough for Phase 1. |
+| A signup asks for a card | Stop rule §4. |
+| 2 emails/hour limit hit | Sessions persist; resend throttle; wait an hour. |
+| Owner email not receiving codes | Must be the Supabase account email (team member); check spam folder. |
+| Project pauses despite keep-alive | Resume from dashboard (data kept, up to 1 year); investigate why keep-alive failed. |
+| GitHub disables the scheduled workflow | GitHub emails the owner; one-click re-enable. |
 | Free service changes terms | Standard Postgres + static files — portable to other hosts. |
+
+---
+
+### Sources
+- Supabase — Custom SMTP / default sender restrictions: https://supabase.com/docs/guides/auth/auth-smtp
+- Supabase — Auth rate limits: https://supabase.com/docs/guides/auth/rate-limits
+- Supabase — Changes to default email provider: https://github.com/orgs/supabase/discussions/29370
+- Supabase — Passwordless email sign-in (`shouldCreateUser`): https://supabase.com/docs/guides/auth/auth-email-passwordless
+- Supabase — Project pausing: https://supabase.com/docs/guides/platform/project-pausing
+- Supabase — Free project pausing FAQ: https://supabase.com/kb/faqs/platform/free-project-pausing
+- Supabase staff on what counts as activity: https://github.com/orgs/supabase/discussions/13121
+- Cloudflare Pages ("no credit card required"): https://www.cloudflare.com/developer-platform/pages/
