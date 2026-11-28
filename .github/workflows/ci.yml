@@ -1,0 +1,76 @@
+name: CI
+
+# Runs on pushes to any branch (unlike `schedule`, which only runs on the default branch).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review-app-untouched:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: server.js, public/ and root package.json must equal the pre-Phase-1 commit
+        run: git diff --exit-code dcf4bf6 -- server.js public package.json
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+
+  # Plain Postgres + a small stand-in for Supabase's auth schema (fast).
+  db-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/local_supabase_stub.sql
+      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261128000000_foundation.sql
+      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/separation.test.sql
+
+  # Real local Supabase database (Docker), with Supabase's own roles and default privileges.
+  db-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - run: supabase db start
+      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/separation.test.sql
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: postgres
