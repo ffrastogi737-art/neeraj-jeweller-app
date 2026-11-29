@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMBINED, friendlyAuthError, pickSelection, secondsUntilResend, type Business } from "./lib";
+import { COMBINED, friendlyAuthError, linkErrorFromUrl, pickSelection, secondsUntilResend, type Business } from "./lib";
 
 const neeraj: Business = { id: "n", slug: "neeraj", name: "Neeraj Jewellers", type: "gold_silver" };
 const radha: Business = { id: "r", slug: "radha-krishna", name: "Radha Krishna Jewellers", type: "artificial" };
@@ -36,7 +36,26 @@ describe("friendlyAuthError", () => {
   it("refuses unknown emails without creating accounts", () => {
     expect(friendlyAuthError({ code: "otp_disabled" })).toMatch(/cannot sign in/);
   });
-  it("explains a wrong or expired code", () => {
-    expect(friendlyAuthError({ code: "otp_expired" })).toMatch(/wrong or has expired/);
+  it("explains an expired link", () => {
+    expect(friendlyAuthError({ code: "otp_expired" })).toMatch(/expired or was already used/);
+  });
+});
+
+describe("linkErrorFromUrl", () => {
+  const app = "https://jewellers.pages.dev/";
+  it("ignores a normal address", () => expect(linkErrorFromUrl(app)).toBeNull());
+  it("ignores a successful login callback", () => {
+    expect(linkErrorFromUrl(app + "#access_token=abc&refresh_token=def&type=magiclink")).toBeNull();
+  });
+  it("explains an expired or used link", () => {
+    expect(linkErrorFromUrl(app + "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid"))
+      .toMatch(/expired or was already used/);
+  });
+  it("handles an error sent as a query string", () => {
+    expect(linkErrorFromUrl(app + "?error=server_error&error_description=x")).toMatch(/could not be used/);
+  });
+  it("never shows text supplied in the address", () => {
+    const msg = linkErrorFromUrl(app + "#error=access_denied&error_code=bad&error_description=Call+this+number+now");
+    expect(msg).not.toMatch(/Call this number/);
   });
 });

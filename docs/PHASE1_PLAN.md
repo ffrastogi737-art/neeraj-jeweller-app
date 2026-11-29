@@ -12,6 +12,7 @@ Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the ac
 - **Rev 4 (approved):** keep-alive moved from a GitHub scheduled workflow to a Cloudflare Worker cron (GitHub schedules run only on the default branch, and nothing is merged to main without approval); `keepalive()` hardened to Supabase's recommended pattern; keep-alive stated as best-effort.
 - **Build update:** sections 3, 6, 7, 9, 10, 11, 13 and 14 updated to match the files actually built; differences listed in §17.
 - **Post-audit corrections (approved F-1 + F-3):** §7 corrected — `config.jsonc` is local-only, the email template must be verified before the login flow can be relied on, the 60-second resend cooldown is frontend-only, OTP length is 6–10 digits per live settings; §13 documents the new browser security headers file (`apps/web/public/_headers`). No login code changed.
+- **Magic-link login (approved Option B):** the live project uses Supabase's default Magic Link email template, which cannot be edited without a custom email sender, so login now uses the emailed **link** instead of a typed code. `Login.tsx` no longer has a code box and sends `emailRedirectTo` = the app's own address; `supabase.ts` pins `flowType: "implicit"` and shows a fixed message for expired or used links. Sections 2, 7, 9, 11, 12, 14, 15 and 16 updated. All security and rate-limit protections kept.
 
 ---
 
@@ -43,10 +44,10 @@ Legend: ✅ verified in official docs · ⚠️ to confirm on screen when the ac
 
 ## 2. Phase 1 goal
 
-> The owner opens a free web address on an Android phone, signs in with an email code, installs the app to the home screen, switches between **Neeraj Jewellers**, **Radha Krishna Jewellers** and a **Combined** view, and sees an (empty) dashboard for each — with business data separation enforced by the database.
+> The owner opens a free web address on an Android phone, signs in by tapping an emailed login link, installs the app to the home screen, switches between **Neeraj Jewellers**, **Radha Krishna Jewellers** and a **Combined** view, and sees an (empty) dashboard for each — with business data separation enforced by the database.
 
 ### In scope (only these)
-1. **Authentication** — owner login by emailed one-time code (the app accepts 6–10 digits); public sign-up must be switched off **in the live Supabase dashboard** (§7.1, §7.5).
+1. **Authentication** — owner login by an emailed one-time **magic link**; public sign-up must be switched off **in the live Supabase dashboard** (§7.1, §7.5).
 2. **Business separation** — two business records; every business table carries `business_id`; database rules let a user see only businesses they belong to; automated tests prove it.
 3. **Master Dashboard foundation** — installable phone app (PWA) with login screen, business switcher, combined view and empty dashboard cards.
 4. Supporting pieces needed to do the above safely: `.gitignore`, `.env.example`, automated tests on GitHub, free hosting of the phone app, a free, best-effort daily database keep-alive (§8).
@@ -136,27 +137,30 @@ neeraj-jeweller-app/
 - **Default email sender rate limit: 2 emails per hour, for the whole project** (Supabase's rate-limits page; the SMTP page has shown a different figure, so we plan for the stricter 2/hour). Over the limit, login returns error `over_email_send_rate_limit` (HTTP 429). ✅
 - With public sign-up disabled, a login request for an unknown email does **not** create an account. ✅
 - **`supabase/config.jsonc` is local-only.** It configures the Supabase CLI's local copy used for development and CI tests. It is **not** applied to the live project (that would need an explicit `supabase config push`, which this plan does not use). Live sign-up and authentication settings exist only in the Supabase dashboard and must be set and checked there. Committing a setting to Git does **not** protect the live project.
-- **The default email may be a magic link, not a numeric code.** `signInWithOtp` sends whatever the project's email template contains: a template with `{{ .ConfirmationURL }}` sends a link; to send a numeric code the template must use `{{ .Token }}`. This app only has a code-entry screen, so it needs the code form. ⚠️ **NOT VERIFIED:** whether the free default email sender allows editing the template (one unofficial source suggests some templates are locked without a custom sender). This must be checked in the live dashboard before deployment. If the template cannot send a code, the login flow does not work as designed and the owner decides the next step — any custom SMTP service needs the owner's approval and must be free with no card.
-- **OTP length comes from the live Supabase setting**, not from this repository (the local config's value does not carry over). The app accepts **6–10 digit** codes, so either length works; the actual length must be read from the live settings.
+- **Login uses the emailed magic link (decided 29 Nov 2026).** The live project sends Supabase's default *Magic Link* template, which contains only a link (`{{ .ConfirmationURL }}`), and the template cannot be edited without a custom email sender. So the app does not ask for a typed code: the owner taps the link in the email, Supabase checks it, and returns the browser to the app address already signed in. No custom SMTP or paid service is needed.
+- **How the app handles the link:** `signInWithOtp` is called with `shouldCreateUser: false` and `emailRedirectTo` = the app's own address (`window.location.origin`). The Supabase client is pinned to `flowType: "implicit"` with `detectSessionInUrl: true`, so it reads the login from the returning address and removes it from the address bar. The implicit flow is used because the stricter PKCE flow only works if the link opens in the same browser that requested it, which Android email apps do not guarantee.
+- **Redirect address must be allowed:** Supabase only returns to the **Site URL** or an address on the **Redirect URLs** list (Authentication → URL Configuration). The Site URL must be set to the live `https://<name>.pages.dev` address, otherwise the link points to the default `localhost`.
+- **Expired or already-used links:** Supabase reports them in the returning address. The app shows a fixed message ("This login link has expired or was already used. Request a new link.") and never displays text taken from the address, because anyone can craft a link with their own wording.
+- **Limits:** tap the link on the same phone that will use the app (the login is saved in that phone's Chrome, which the installed app shares). Email security scanners that open links automatically can use up a one-time link; Gmail normally does not. With the implicit flow the login token is briefly in the address (never sent to a server; the client removes it at once).
 
 ### 7.2 Step by step
-1. **Owner creates the Supabase account using the owner email.** That makes the owner email the organisation owner — a team member — so Supabase's free default sender is allowed to deliver codes to it. No paid or custom SMTP needed.
+1. **Owner creates the Supabase account using the owner email.** That makes the owner email the organisation owner — a team member — so Supabase's free default sender is allowed to deliver login links to it. No paid or custom SMTP needed.
 2. Owner creates one Free project (region: Mumbai `ap-south-1` ⚠️ if offered on Free).
 3. In **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up"; keep Email enabled. (`supabase/config.jsonc` has the same setting but it only affects the local test copy — it does **not** change the live project. This dashboard switch is the only live control; check on screen that it is off after saving.)
-3a. In **Authentication → Email Templates**, check what the sign-in email contains. For a numeric code it must include `{{ .Token }}`. Whether the free default email sender lets you edit it is **NOT VERIFIED** (see §7.1) — confirm before deployment, and record the OTP length shown in the live settings.
-4. In **Authentication → Users → Add user → Create new user**: enter the owner email and tick **Auto Confirm User**. This creates the account directly from the dashboard, **sends no email**, and works while sign-up is disabled. No password is needed for code login; if the form requires one, use a long random one and do not store it anywhere.
+3a. In **Authentication → URL Configuration**, set **Site URL** to the live `https://<name>.pages.dev` address once it exists (add it under Redirect URLs too if Supabase rejects the return). The default Magic Link template is used unchanged.
+4. In **Authentication → Users → Add user → Create new user**: enter the owner email and tick **Auto Confirm User**. This creates the account directly from the dashboard, **sends no email**, and works while sign-up is disabled. No password is needed for link login; if the form requires one, use a long random one and do not store it anywhere.
 5. In **SQL Editor**, run `supabase/owner_link.sql` (owner replaces `OWNER_EMAIL_HERE` with their email) to link that user to both businesses as `owner`.
-6. On the phone: open the app → enter owner email → Supabase emails a one-time code (6–10 digits, according to the configured Supabase OTP length; counts as **1 of 2 emails/hour**) → enter code → signed in.
+6. On the phone: open the app → enter owner email → **Send login link** → Supabase emails a one-time link (counts as **1 of 2 emails/hour**) → open the email **on the same phone** and tap the link → the app opens signed in.
 7. The app calls login with `shouldCreateUser: false`, so even a mistake in settings cannot create new accounts from the login screen.
 
 ### 7.3 Staying inside 2 emails per hour
-- A successful login keeps you signed in on that phone (Supabase refreshes the session automatically); **you do not need a code every time** you open the app — only on a new device, after signing out, or if the session is revoked.
-- The login screen has a **60-second resend cooldown that is enforced only in the frontend** (`apps/web/src/lib.ts`, `Login.tsx`). It is a usability measure, **not** server-side security or rate limiting: anyone holding the public key can call Supabase's auth endpoint directly and bypass it. The real limits are Supabase's (including the 2-emails-per-hour project cap) and **must be read from the live dashboard** (Authentication → Rate Limits). When Supabase returns a 429 the app shows: *"Too many code requests. Please wait up to an hour and try again."*
+- A successful login keeps you signed in on that phone (Supabase refreshes the session automatically); **you do not need a new link every time** you open the app — only on a new device, after signing out, or if the session is revoked.
+- The login screen has a **60-second resend cooldown that is enforced only in the frontend** (`apps/web/src/lib.ts`, `Login.tsx`). It is a usability measure, **not** server-side security or rate limiting: anyone holding the public key can call Supabase's auth endpoint directly and bypass it. The real limits are Supabase's (including the 2-emails-per-hour project cap) and **must be read from the live dashboard** (Authentication → Rate Limits). When Supabase returns a 429 the app shows: *"Too many login link requests. Please wait up to an hour and try again."*
 - Normal use (one phone, occasional new login) needs **far fewer than 2 emails/hour**.
 - CI never contacts the live project, so it uses none of its email quota.
 
 ### 7.4 Known limits (accepted for Phase 1)
-- **Only the owner can log in in Phase 1.** Staff emails would also have to be Supabase organisation team members to receive codes, which would give them access to the Supabase dashboard (the whole database). We will **not** do that.
+- **Only the owner can log in in Phase 1.** Staff emails would also have to be Supabase organisation team members to receive login links, which would give them access to the Supabase dashboard (the whole database). We will **not** do that.
 - When staff logins are needed (Phase 2+), the option is a free custom SMTP sender. Examples to evaluate then: Brevo free plan, or a Gmail account's SMTP with an app password ⚠️. **Not set up without the owner's approval**, and only if it is free and needs no card.
 - If you are ever locked out by the 2/hour limit, waiting an hour fixes it; the Supabase dashboard (logged in with the owner's own Supabase account) remains available throughout.
 
@@ -164,8 +168,8 @@ neeraj-jeweller-app/
 No live project exists yet, so none of the following has been checked. Each must be read on screen in the dashboard and recorded at deployment time; this plan does not assume any value.
 - "Allow new users to sign up" is **off**.
 - Anonymous sign-ins are **off**.
-- The sign-in email template contains `{{ .Token }}` (numeric code), and whether the free default sender allows that edit.
-- The OTP length and expiry actually configured (the app accepts 6–10 digits).
+- The Site URL (and Redirect URLs, if needed) point to the live app address.
+- The login link expiry actually configured.
 - The live rate limits (Authentication → Rate Limits), including the email cap.
 - The default email sender delivers to the owner's address.
 
@@ -224,7 +228,7 @@ All free and open-source. Installed **only inside `apps/web/`**, never at the re
 |---|---|---|
 | `react` | MIT | Builds the screens (login, dashboard, switcher) |
 | `react-dom` | MIT | Renders React screens in the browser |
-| `@supabase/supabase-js` | MIT | Email-code login and reading business data from Supabase; database rules decide what it may see |
+| `@supabase/supabase-js` | MIT | Magic-link login and reading business data from Supabase; database rules decide what it may see |
 
 ### Development-only packages (used to build/test; not shipped)
 
@@ -353,7 +357,7 @@ grant execute on function public.keepalive() to anon;
 
 ## 11. Security summary
 
-- Email one-time code login. Public sign-up must be switched off **in the live Supabase dashboard** — that is the real control (`config.jsonc` only affects the local test copy). `shouldCreateUser: false` only stops this app's own login screen from creating accounts; it does not stop someone calling Supabase directly if sign-up were on.
+- Emailed one-time magic-link login (implicit flow; link errors shown as fixed text only). Public sign-up must be switched off **in the live Supabase dashboard** — that is the real control (`config.jsonc` only affects the local test copy). `shouldCreateUser: false` only stops this app's own login screen from creating accounts; it does not stop someone calling Supabase directly if sign-up were on.
 - Browser security headers (CSP, `nosniff`, referrer, frame and permissions policies) via `apps/web/public/_headers` (§13).
 - Phone app holds only the public anon key; the database rules restrict everything. The secret service key is **never** in the app, the repository or GitHub secrets.
 - New `.gitignore` blocks `.env`, `node_modules`, build output.
@@ -364,7 +368,7 @@ grant execute on function public.keepalive() to anon;
 
 ## 12. Phone app screens
 
-1. **Login** — email → one-time code (6–10 digits, according to the configured Supabase OTP length); 60 s resend cooldown (frontend only — a usability measure, not rate limiting); clear message on rate limit.
+1. **Login** — email → **Send login link** → "open the email on this phone and tap the link"; 60 s resend cooldown (frontend only — a usability measure, not rate limiting); clear messages for the email limit and for expired or used links.
 2. **Dashboard** — top bar with switcher: *Neeraj Jewellers / Radha Krishna Jewellers / Combined*. Empty cards: "Products", "Upcoming posts", "Awaiting approval", each saying "Coming in Phase X".
 3. Selected business is remembered on the phone between visits.
 
@@ -400,7 +404,7 @@ Design targets: works on a 360 px wide screen, large tap targets, readable on Ch
 | 1 | Add `.gitignore`, `.env.example` | Safe repo | `.env` can't be committed |
 | 2 | Migration: tables, rules, seed, keep-alive | `supabase/migrations/20261128000000_foundation.sql` | Separation tests pass |
 | 3 | Phone app scaffold + PWA manifest | `apps/web` | Builds; installable |
-| 4 | Login screen (email code, frontend-only resend cooldown, 429 message) | `Login.tsx` | Wrong code rejected; unknown email gets no account |
+| 4 | Login screen (magic link, frontend-only resend cooldown, 429 and expired-link messages) | `Login.tsx`, `supabase.ts` | Link returns signed in; expired link shows a fixed message; unknown email gets no account |
 | 5 | Business switcher + combined view + empty dashboard | `Dashboard.tsx`, `BusinessSwitcher.tsx` | Shows only linked businesses |
 | 6 | CI workflow incl. review-app-untouched check | `ci.yml` | Green on push |
 | 7 | Owner creates Supabase account + project (§7.2 steps 1–5), applies migration | Live database | **Stop rule §4** if card asked; owner linked to both businesses |
@@ -414,9 +418,9 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 
 ## 15. Completion criteria
 
-- [ ] The sign-in email template sends a numeric code (verified in the live project, §7.1/§7.5); the OTP length is recorded.
+- [ ] Site URL in Supabase is set to the live app address (§7.2 step 3a).
 - [ ] The `_headers` placeholder is replaced with the real Supabase address, and the live response headers are checked.
-- [ ] Owner signs in on an Android phone at the live URL with an emailed code and installs the app.
+- [ ] Owner signs in on an Android phone at the live URL by tapping the emailed login link and installs the app.
 - [ ] Switcher shows both businesses + Combined; each view shows only its own business.
 - [ ] Separation tests pass in CI.
 - [ ] Unknown email on the login screen does not create an account.
@@ -434,9 +438,10 @@ Steps 7 and 9 are done by the owner with step-by-step guidance; I never enter de
 |---|---|
 | A signup asks for a card | Stop rule §4. |
 | 2 emails/hour limit hit | Sessions persist; the resend cooldown is frontend-only and does not stop the limit; wait an hour. |
-| Sign-in email sends a link, or its template cannot be edited on the free sender | Verify before deployment (§7.1, §7.5); owner decides — any custom SMTP needs approval and must be free with no card. |
+| Login link points to `localhost` or the wrong address | Set Site URL (and Redirect URLs) to the live app address (§7.2 step 3a). |
+| Login link opened on a different device or used up by an email scanner | Request a new link on the phone that uses the app; the app shows a fixed message for expired or used links. |
 | Placeholder host left in `_headers` | App cannot reach Supabase and login fails closed; caught by the completion criteria. |
-| Owner email not receiving codes | Must be the Supabase account email (team member); check spam folder. |
+| Owner email not receiving login links | Must be the Supabase account email (team member); check spam folder. |
 | Project pauses despite keep-alive | Resume from dashboard (data kept, up to 1 year); investigate why keep-alive failed. |
 | Keep-alive Worker misses runs or fails silently | Best-effort only; Supabase's pause-warning email is the backstop; resume from dashboard. |
 | Free service changes terms | Standard Postgres + static files — portable to other hosts. |

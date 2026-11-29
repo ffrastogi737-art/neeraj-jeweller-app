@@ -1,14 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { supabase } from "../supabase";
+import { linkError, supabase } from "../supabase";
 import { friendlyAuthError, secondsUntilResend } from "../lib";
 
 export default function Login() {
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [sentAt, setSentAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(linkError ?? "");
 
   useEffect(() => {
     if (sentAt === null) return;
@@ -18,26 +17,21 @@ export default function Login() {
 
   const wait = secondsUntilResend(sentAt, now);
 
-  async function sendCode(e?: FormEvent) {
+  async function sendLink(e?: FormEvent) {
     e?.preventDefault();
     if (wait > 0) return;
     setBusy(true);
     setError("");
-    // shouldCreateUser: false — the login screen can never create an account.
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      // shouldCreateUser: false — the login screen can never create an account.
+      // emailRedirectTo: the link returns to this app (it must be the Site URL or an allowed Redirect URL).
+      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+    });
     setBusy(false);
     if (error) return setError(friendlyAuthError(error));
     setSentAt(Date.now());
     setNow(Date.now());
-  }
-
-  async function verify(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
-    setBusy(false);
-    if (error) setError(friendlyAuthError(error));
   }
 
   const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-lg";
@@ -48,26 +42,23 @@ export default function Login() {
       <h1 className="text-center text-2xl font-bold text-maroon">Jewellers Dashboard</h1>
 
       {sentAt === null ? (
-        <form onSubmit={sendCode} className="flex flex-col gap-3">
+        <form onSubmit={sendLink} className="flex flex-col gap-3">
           <label htmlFor="email" className="font-medium">Email</label>
           <input id="email" type="email" autoComplete="email" required value={email}
                  onChange={(e) => setEmail(e.target.value)} className={input} />
-          <button type="submit" disabled={busy} className={button}>{busy ? "Sending…" : "Send code"}</button>
+          <button type="submit" disabled={busy} className={button}>{busy ? "Sending…" : "Send login link"}</button>
         </form>
       ) : (
-        <form onSubmit={verify} className="flex flex-col gap-3">
-          <p>We emailed a code to <strong>{email}</strong>.</p>
-          <label htmlFor="code" className="font-medium">Code</label>
-          <input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required
-                 value={code} onChange={(e) => setCode(e.target.value)} className={input} />
-          <button type="submit" disabled={busy} className={button}>{busy ? "Checking…" : "Sign in"}</button>
-          <button type="button" onClick={() => sendCode()} disabled={busy || wait > 0}
+        <div className="flex flex-col gap-3">
+          <p>We emailed a login link to <strong>{email}</strong>.</p>
+          <p>Open that email <strong>on this phone</strong> and tap the link. It brings you back here, signed in.</p>
+          <button type="button" onClick={() => sendLink()} disabled={busy || wait > 0}
                   className="py-2 text-maroon underline disabled:no-underline disabled:opacity-50">
-            {wait > 0 ? `Resend code in ${wait}s` : "Resend code"}
+            {wait > 0 ? `Resend link in ${wait}s` : "Resend link"}
           </button>
-          <button type="button" onClick={() => { setSentAt(null); setCode(""); setError(""); }}
+          <button type="button" onClick={() => { setSentAt(null); setError(""); }}
                   className="py-2 text-stone-600 underline">Use a different email</button>
-        </form>
+        </div>
       )}
 
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}

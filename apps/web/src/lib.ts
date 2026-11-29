@@ -19,12 +19,27 @@ export function secondsUntilResend(lastSentAt: number | null, now: number): numb
 
 export function friendlyAuthError(err: { status?: number; code?: string; message?: string }): string {
   if (err.status === 429 || err.code === "over_email_send_rate_limit")
-    return "Too many code requests. Please wait up to an hour and try again.";
+    return "Too many login link requests. Please wait up to an hour and try again.";
   if (err.code === "otp_disabled" || err.code === "signup_disabled" || err.code === "user_not_found")
     return "This email cannot sign in to this app.";
-  if (err.code === "otp_expired" || err.code === "invalid_credentials")
-    return "That code is wrong or has expired. Request a new code.";
+  if (err.code === "otp_expired")
+    return LINK_EXPIRED;
   return err.message || "Something went wrong. Please try again.";
+}
+
+const LINK_EXPIRED = "This login link has expired or was already used. Request a new link.";
+
+/**
+ * Supabase reports a failed login link in the address (#error=…&error_code=…, or ?error=…).
+ * Returns a fixed message, never the address's own description text: anyone can craft
+ * a link with their own wording in it.
+ */
+export function linkErrorFromUrl(href: string): string | null {
+  const url = new URL(href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const code = hash.get("error_code") ?? url.searchParams.get("error_code");
+  if (!code && !hash.get("error") && !url.searchParams.get("error")) return null;
+  return code === "otp_expired" ? LINK_EXPIRED : "This login link could not be used. Request a new link.";
 }
 
 export const STORAGE_KEY = "selected-business";
