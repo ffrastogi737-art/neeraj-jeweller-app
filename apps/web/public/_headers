@@ -17,7 +17,7 @@
 #    ever opens the camera directly (a normal file picker does not need it).
 
 /*
-  Content-Security-Policy: default-src 'self'; connect-src 'self' https://replace-with-project-ref.invalid; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://nekfpzhazfdkdgbsnhph.supabase.co; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
