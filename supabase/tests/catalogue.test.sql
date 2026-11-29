@@ -199,9 +199,18 @@ select pg_temp.expect_code(format($s$insert into storage.objects (bucket_id, nam
   'loose.webp'), '42501', 'S26 A cannot upload outside a business folder');
 select pg_temp.expect_ok($s$update storage.objects set name = name || '.x' where bucket_id = 'product-images'$s$, 'S27 overwrite attempt runs');
 select pg_temp.expect((select count(*) = 0 from storage.objects where name like '%.x'), 'S27 no file was overwritten or renamed');
+-- S28: real Supabase rejects ANY direct SQL delete on storage tables (statement-level trigger
+-- storage.protect_delete, which only checks this setting). SET LOCAL lifts that guard for this
+-- transaction only; it does not touch row-level security, so the delete policy still decides
+-- which rows A may delete. Plain Postgres has no such guard and ignores the setting.
+set local storage.allow_delete_query = 'true';
 select pg_temp.expect_ok(format($s$delete from storage.objects where name like %L$s$, :'rid' || '/%'), 'S28 delete in the other business runs');
+select pg_temp.expect_ok(format($s$delete from storage.objects where name like %L$s$, :'nid' || '/%'), 'S28 delete in A''s own business runs');
 reset role;
-select pg_temp.expect((select count(*) = 1 from storage.objects where name like :'rid' || '/%'), 'S28 Radha Krishna file untouched');
+select pg_temp.expect((select count(*) = 1 from storage.objects where name like :'rid' || '/%'), 'S28 Radha Krishna file untouched (RLS still applies)');
+select pg_temp.expect((select count(*) = 0 from storage.objects where name like :'nid' || '/%'), 'S28 A''s own-business files were deleted');
+reset storage.allow_delete_query;
+select pg_temp.expect(coalesce(nullif(current_setting('storage.allow_delete_query', true), ''), 'false') <> 'true', 'S28 the delete flag is switched off again');
 
 \echo ALL CATALOGUE TESTS PASSED
 rollback;
