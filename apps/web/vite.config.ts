@@ -10,11 +10,11 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "Jewellers Dashboard",
-        short_name: "Jewellers",
+        name: "Jewellery Studio",
+        short_name: "Jewellery Studio",
         description: "Master dashboard for Neeraj Jewellers and Radha Krishna Jewellers",
-        theme_color: "#7a1f2b",
-        background_color: "#fffaf3",
+        theme_color: "#1f3a2d",
+        background_color: "#f7f3ea",
         display: "standalone",
         start_url: "/",
         icons: [

@@ -1,7 +1,13 @@
-export type Business = { id: string; slug: string; name: string; type: "gold_silver" | "artificial" };
+export type BusinessType = "gold_silver" | "artificial";
+export type Business = { id: string; slug: string; name: string; type: BusinessType; role?: "owner" | "staff" };
 export type Selection = string; // a business id, or COMBINED
 
 export const COMBINED = "combined";
+
+/** The workspace the whole app is looking at: one business or Combined. */
+export type Workspace = { businesses: Business[]; selected: Selection; choose: (v: Selection) => void };
+
+export const inWorkspace = (ws: Workspace) => (ws.selected === COMBINED ? ws.businesses : ws.businesses.filter((b) => b.id === ws.selected));
 export const RESEND_SECONDS = 60;
 
 /** Keep the remembered choice only if it is still one the user may see. */
@@ -9,7 +15,7 @@ export function pickSelection(stored: string | null, businesses: Business[]): Se
   if (businesses.length === 0) return null;
   if (stored === COMBINED && businesses.length > 1) return COMBINED;
   if (stored && businesses.some((b) => b.id === stored)) return stored;
-  return businesses.length > 1 ? COMBINED : businesses[0].id;
+  return businesses[0].id; // first open: one business (as in the design); Combined view is one tap away
 }
 
 export function secondsUntilResend(lastSentAt: number | null, now: number): number {

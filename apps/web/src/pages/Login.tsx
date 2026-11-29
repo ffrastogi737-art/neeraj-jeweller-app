@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { linkError, supabase } from "../supabase";
 import { friendlyAuthError, secondsUntilResend } from "../lib";
+import { Brand } from "../components/Shell";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -35,11 +36,14 @@ export default function Login() {
   }
 
   const input = "w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-lg";
-  const button = "w-full rounded-lg bg-maroon px-4 py-3 text-lg font-semibold text-white disabled:opacity-50";
+  const button = "w-full rounded-lg bg-forest px-4 py-3 text-lg font-semibold text-white disabled:opacity-50";
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-center text-2xl font-bold text-maroon">Jewellers Dashboard</h1>
+      <div className="text-center">
+        <h1><Brand size="text-[34px]" /></h1>
+        <p className="mt-1 text-sm text-stone-500">Neeraj Jewellers · Radha Krishna Jewellers</p>
+      </div>
 
       {sentAt === null ? (
         <form onSubmit={sendLink} className="flex flex-col gap-3">
@@ -53,7 +57,7 @@ export default function Login() {
           <p>We emailed a login link to <strong>{email}</strong>.</p>
           <p>Open that email <strong>on this phone</strong> and tap the link. It brings you back here, signed in.</p>
           <button type="button" onClick={() => sendLink()} disabled={busy || wait > 0}
-                  className="py-2 text-maroon underline disabled:no-underline disabled:opacity-50">
+                  className="py-2 text-forest underline disabled:no-underline disabled:opacity-50">
             {wait > 0 ? `Resend link in ${wait}s` : "Resend link"}
           </button>
           <button type="button" onClick={() => { setSentAt(null); setError(""); }}

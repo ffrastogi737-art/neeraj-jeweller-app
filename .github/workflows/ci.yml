@@ -55,10 +55,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/local_supabase_stub.sql
-      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/migrations/20261128000000_foundation.sql
-      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/separation.test.sql
+      - run: for m in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$m"; done
+      - run: for t in separation catalogue rls_guard; do psql -v ON_ERROR_STOP=1 -q -f "supabase/tests/$t.test.sql"; done
 
-  # Real local Supabase database (Docker), with Supabase's own roles and default privileges.
+  # Real local Supabase database + storage service (Docker), with Supabase's own roles,
+  # default privileges and storage schema. Other services are not needed for these tests.
   db-supabase:
     runs-on: ubuntu-latest
     steps:
@@ -66,8 +67,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.4.0
-      - run: supabase db start
-      - run: psql -v ON_ERROR_STOP=1 -q -f supabase/tests/separation.test.sql
+      - run: supabase start -x gotrue,realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - run: for t in separation catalogue rls_guard; do psql -v ON_ERROR_STOP=1 -q -f "supabase/tests/$t.test.sql"; done
         env:
           PGHOST: 127.0.0.1
           PGPORT: 54322

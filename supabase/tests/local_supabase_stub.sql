@@ -15,3 +15,20 @@ grant execute on function auth.uid() to anon, authenticated;
 -- Mirror Supabase's default privileges so the migration's revokes are really tested.
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+
+-- Minimal stand-in for Supabase Storage (buckets, objects, foldername) so storage
+-- policies can be tested on plain Postgres. Real Supabase already has these.
+create schema storage;
+create table storage.buckets (
+  id text primary key, name text not null unique, public boolean default false,
+  file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets (id), name text, owner uuid,
+  unique (bucket_id, name));
+create function storage.foldername(name text) returns text[] language sql immutable
+  as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon, authenticated, service_role;
+grant all on storage.objects to anon, authenticated, service_role;
+grant select on storage.buckets to anon, authenticated, service_role;

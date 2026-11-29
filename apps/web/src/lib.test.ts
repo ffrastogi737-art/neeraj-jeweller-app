@@ -11,8 +11,11 @@ describe("pickSelection", () => {
   it("drops a remembered business the user can no longer see", () => {
     expect(pickSelection("r", [neeraj])).toBe("n");
   });
-  it("defaults to Combined when the user has both", () => {
-    expect(pickSelection(null, [neeraj, radha])).toBe(COMBINED);
+  it("defaults to the first business when nothing is remembered", () => {
+    expect(pickSelection(null, [neeraj, radha])).toBe("n");
+  });
+  it("keeps a remembered Combined view when the user has both", () => {
+    expect(pickSelection(COMBINED, [neeraj, radha])).toBe(COMBINED);
   });
   it("never offers Combined with only one business", () => {
     expect(pickSelection(COMBINED, [neeraj])).toBe("n");

@@ -1,12 +1,32 @@
 @import "tailwindcss";
 
 @theme {
-  --color-maroon: #7a1f2b;
-  --color-gold: #b8861b;
-  --color-cream: #fffaf3;
+  --color-forest: #1f3a2d;
+  --color-forest-light: #2d5240;
+  --color-gold: #b08d3c;
+  --color-gold-soft: #efe4c8;
+  --color-cream: #f7f3ea;
+  --color-ink: #2a2620;
+  /* Built into Android (Noto Serif) and every desktop OS: no web-font download, nothing for the CSP to allow. */
+  --font-serif: "Noto Serif", Georgia, "Times New Roman", serif;
+}
+
+html {
+  /* Focused/scrolled-to fields stay clear of the fixed bottom bar + pinned Save bar (phones)
+     and of the sticky header + pinned Save bar (desktop). */
+  scroll-padding-bottom: 10.5rem;
+}
+@media (min-width: 48rem) {
+  html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 6rem; }
 }
 
 body {
   background: var(--color-cream);
-  color: #2b2118;
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2 {
+  font-family: var(--font-serif);
+  letter-spacing: -0.01em;
 }
