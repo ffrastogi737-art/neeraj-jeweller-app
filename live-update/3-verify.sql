@@ -1,0 +1,54 @@
+-- STEP 3 of 3: read-only check after the update. Every row must say OK.
+select * from (
+with c(name, result, expected) as (
+  select 'RLS on categories', (select relrowsecurity::text from pg_class where oid = 'public.categories'::regclass), 'true'
+  union all select 'RLS on products', (select relrowsecurity::text from pg_class where oid = 'public.products'::regclass), 'true'
+  union all select 'RLS on product_images', (select relrowsecurity::text from pg_class where oid = 'public.product_images'::regclass), 'true'
+  union all select 'RLS still on businesses, user_business, heartbeat', (select count(*) from pg_class where oid in ('public.businesses'::regclass, 'public.user_business'::regclass, 'public.heartbeat'::regclass) and relrowsecurity)::text, '3'
+  union all select 'logged-out: privileges on any public table or view', (select count(*) from pg_class c cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) p(x) where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm') and has_table_privilege('anon', c.oid, p.x))::text, '0'
+  union all select 'logged-out: can run only', (select coalesce(string_agg(proname, ',' order by proname), 'nothing') from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')), 'keepalive'
+  union all select 'signed-in: can run only', (select coalesce(string_agg(proname, ',' order by proname), 'nothing') from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', oid, 'execute')), 'is_member'
+  union all select 'nobody can call the 3 trigger functions', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('touch_updated_at', 'categories_validate', 'products_validate') and (has_function_privilege('public', oid, 'execute') or has_function_privilege('anon', oid, 'execute') or has_function_privilege('authenticated', oid, 'execute')))::text, '0'
+  union all select 'security-definer functions in public', (select coalesce(string_agg(proname, ',' order by proname), 'none') from pg_proc where pronamespace = 'public'::regnamespace and prosecdef), 'is_member,keepalive'
+  union all select 'every function here pins an empty search_path', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and (prosecdef or proname in ('touch_updated_at', 'categories_validate', 'products_validate')) and not coalesce(proconfig @> array['search_path=""'], false))::text, '0'
+  union all select 'signed-in: can read categories, products, photos, product_memory', (select count(*) from unnest(array['categories', 'products', 'product_images', 'product_memory']) t(x) where has_table_privilege('authenticated', ('public.' || t.x)::regclass, 'select'))::text, '4'
+  union all select 'signed-in: can delete from categories, products, photos', (select count(*) from unnest(array['categories', 'products', 'product_images']) t(x) where has_table_privilege('authenticated', ('public.' || t.x)::regclass, 'delete'))::text, '3'
+  union all select 'signed-in: no whole-table insert, update or truncate', (select count(*) from unnest(array['categories', 'products', 'product_images']) t(x) cross join unnest(array['INSERT', 'UPDATE', 'TRUNCATE']) p(x) where has_table_privilege('authenticated', ('public.' || t.x)::regclass, p.x))::text, '0'
+  union all select 'products.business_id: set on insert only', has_column_privilege('authenticated', 'public.products', 'business_id', 'insert')::text || '/' || has_column_privilege('authenticated', 'public.products', 'business_id', 'update')::text, 'true/false'
+  union all select 'products: app cannot write ai_suggestions or created_by', (select count(*) from (values ('ai_suggestions', 'insert'), ('ai_suggestions', 'update'), ('created_by', 'insert'), ('created_by', 'update')) v(col, priv) where has_column_privilege('authenticated', 'public.products', v.col, v.priv))::text, '0'
+  union all select 'products: app can write verified_fields', (has_column_privilege('authenticated', 'public.products', 'verified_fields', 'insert') and has_column_privilege('authenticated', 'public.products', 'verified_fields', 'update'))::text, 'true'
+  union all select 'categories and photos: business_id cannot change', (has_column_privilege('authenticated', 'public.categories', 'business_id', 'update') or has_column_privilege('authenticated', 'public.product_images', 'business_id', 'update'))::text, 'false'
+  union all select 'photos: the only editable column', (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.product_images'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('authenticated', a.attrelid, a.attnum, 'update')), 'sort_order'
+  union all select 'policies per new table', (select string_agg(tablename || '=' || n, ' ' order by tablename) from (select tablename, count(*) n from pg_policies where schemaname = 'public' and tablename in ('categories', 'products', 'product_images') group by 1) s), 'categories=4 product_images=4 products=4'
+  union all select 'policies for anyone but signed-in users', (select count(*) from pg_policies where schemaname = 'public' and roles <> '{authenticated}')::text, '0'
+  union all select 'photo bucket is private', (select (not public)::text from storage.buckets where id = 'product-images'), 'true'
+  union all select 'photo bucket size limit (bytes)', (select file_size_limit::text from storage.buckets where id = 'product-images'), '3145728'
+  union all select 'photo bucket file type', (select allowed_mime_types::text from storage.buckets where id = 'product-images'), '{image/webp}'
+  union all select 'photo file policies', (select string_agg(cmd, ',' order by cmd) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'product_images_files_%'), 'DELETE,INSERT,SELECT'
+  union all select 'triggers on products', (select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.products'::regclass and not tgisinternal), 'products_touch,products_validate'
+  union all select 'trigger on categories', (select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'public.categories'::regclass and not tgisinternal), 'categories_validate'
+  union all select 'product_memory runs as the caller', (select coalesce(reloptions @> array['security_invoker=true'], false)::text from pg_class where oid = 'public.product_memory'::regclass), 'true'
+  union all select 'new tables start empty', ((select count(*) from public.categories) + (select count(*) from public.products) + (select count(*) from public.product_images))::text, '0'
+  union all select 'Phase 1 data: businesses / owner links / heartbeat', (select count(*) from public.businesses)::text || '/' || (select count(*) from public.user_business where role = 'owner')::text || '/' || (select count(*) from public.heartbeat)::text, '2/2/1'
+  union all select 'future tables open to logged-out or signed-in users', (select count(*) from pg_default_acl d cross join lateral aclexplode(d.defaclacl) a where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated')))::text, '0'
+)
+select name, result, expected, case when result = expected then 'OK' else 'STOP' end as status
+from c
+) phase2 union all select * from (
+with c(name, result, expected) as (
+  select 'RLS on the 4 new tables', (select count(*) from pg_class where oid in ('public.brand_profiles'::regclass, 'public.content_items'::regclass, 'public.approvals'::regclass, 'public.scheduled_posts'::regclass) and relrowsecurity)::text, '4'
+  union all select 'logged-out: privileges on any public table or view', (select count(*) from pg_class c cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) p(x) where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm') and has_table_privilege('anon', c.oid, p.x))::text, '0'
+  union all select 'signed-in: can run only', (select coalesce(string_agg(proname, ',' order by proname), 'nothing') from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', oid, 'execute')), 'is_member'
+  union all select 'security-definer functions in public', (select coalesce(string_agg(proname, ',' order by proname), 'none') from pg_proc where pronamespace = 'public'::regnamespace and prosecdef), 'is_member,keepalive'
+  union all select 'nobody can call the 4 new trigger functions', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('content_items_guard', 'approvals_validate', 'approvals_apply', 'scheduled_posts_guard') and (has_function_privilege('public', oid, 'execute') or has_function_privilege('anon', oid, 'execute') or has_function_privilege('authenticated', oid, 'execute')))::text, '0'
+  union all select 'approvals: app cannot update or delete', (has_table_privilege('authenticated', 'public.approvals', 'update') or has_table_privilege('authenticated', 'public.approvals', 'delete'))::text, 'false'
+  union all select 'posts: app cannot set source or version', (has_column_privilege('authenticated', 'public.content_items', 'source', 'insert') or has_column_privilege('authenticated', 'public.content_items', 'version', 'update'))::text, 'false'
+  union all select 'schedules: app cannot write results', (has_column_privilege('authenticated', 'public.scheduled_posts', 'platform_post_id', 'update') or has_column_privilege('authenticated', 'public.scheduled_posts', 'published_at', 'update'))::text, 'false'
+  union all select 'policies per new table', (select string_agg(tablename || '=' || n, ' ' order by tablename) from (select tablename, count(*) n from pg_policies where schemaname = 'public' and tablename in ('brand_profiles', 'content_items', 'approvals', 'scheduled_posts') group by 1) s), 'approvals=2 brand_profiles=2 content_items=4 scheduled_posts=3'
+  union all select 'brand profiles: both shops, 3 languages, Diwali and Dhanteras', (select count(*) from public.brand_profiles where languages = array['en', 'hi', 'hinglish'] and festivals = array['Diwali', 'Dhanteras'])::text, '2'
+  union all select 'posts, approvals and schedules start empty', ((select count(*) from public.content_items) + (select count(*) from public.approvals) + (select count(*) from public.scheduled_posts))::text, '0'
+  union all select 'Phase 1 and 2 data untouched: businesses / owner links', (select count(*) from public.businesses)::text || '/' || (select count(*) from public.user_business where role = 'owner')::text, '2/2'
+)
+select name, result, expected, case when result = expected then 'OK' else 'STOP' end as status
+from c
+) content order by status desc, name;
