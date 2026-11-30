@@ -1,4 +1,5 @@
 -- STEP 2 of 3: applies Phase 2 (catalogue) and the content tables in ONE transaction: all or nothing.
+-- The photo bucket and its policies are NOT here: create them in the Supabase Dashboard after this step.
 begin;
 
 -- Phase 2: product catalogue, private photo storage, persistent product memory.
@@ -247,39 +248,6 @@ join public.businesses b on b.id = p.business_id;
 revoke all on table public.product_memory from public, anon, authenticated;
 grant select on table public.product_memory to authenticated;
 
--- ---------------------------------------------------------------
--- Private photo bucket: <business_id>/<product_id>/<uuid>.webp (+ -thumb.webp)
--- ---------------------------------------------------------------
-insert into storage.buckets (id, name) values ('product-images', 'product-images');
-do $$
-begin
-  -- Limits live in columns added by Supabase's storage service; set them when present.
-  if exists (select 1 from information_schema.columns
-             where table_schema = 'storage' and table_name = 'buckets' and column_name = 'file_size_limit') then
-    execute $q$update storage.buckets
-               set public = false, file_size_limit = 3145728, allowed_mime_types = array['image/webp']
-               where id = 'product-images'$q$;
-  end if;
-end $$;
-
--- Read/upload/delete only inside your own business folder, and only for an existing product of it.
--- objects.name must be qualified: inside the subquery a bare `name` would mean products.name.
--- No update policy: files are never overwritten.
-create policy product_images_files_read on storage.objects for select to authenticated
-  using (bucket_id = 'product-images' and exists (
-    select 1 from public.products p
-    where p.business_id::text = (storage.foldername(objects.name))[1]
-      and p.id::text = (storage.foldername(objects.name))[2]));
-create policy product_images_files_upload on storage.objects for insert to authenticated
-  with check (bucket_id = 'product-images' and exists (
-    select 1 from public.products p
-    where p.business_id::text = (storage.foldername(objects.name))[1]
-      and p.id::text = (storage.foldername(objects.name))[2]));
-create policy product_images_files_remove on storage.objects for delete to authenticated
-  using (bucket_id = 'product-images' and exists (
-    select 1 from public.products p
-    where p.business_id::text = (storage.foldername(objects.name))[1]
-      and p.id::text = (storage.foldername(objects.name))[2]));
 
 -- Marketing step 1: content workflow data model (brand profile, posts, owner approvals, schedule).
 -- No AI and no publishing code yet. Apply to the live project only after owner approval,
@@ -581,5 +549,6 @@ create policy scheduled_posts_add on public.scheduled_posts for insert to authen
   with check (public.is_member(business_id, true));
 create policy scheduled_posts_edit on public.scheduled_posts for update to authenticated
   using (public.is_member(business_id, true)) with check (public.is_member(business_id, true));
+
 
 commit;

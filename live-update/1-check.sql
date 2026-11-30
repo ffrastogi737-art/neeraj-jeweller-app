@@ -13,7 +13,6 @@ with c(name, result, expected) as (
   union all select 'no product-images bucket yet', (select count(*) from storage.buckets where id = 'product-images')::text, '0'
   union all select 'no clashing storage policies', (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'product_images_files_%')::text, '0'
   union all select 'storage.buckets has the size and type columns', (select count(*) from information_schema.columns where table_schema = 'storage' and table_name = 'buckets' and column_name in ('file_size_limit', 'allowed_mime_types'))::text, '2'
-  union all select 'you may create policies on storage.objects', pg_has_role(current_user, (select relowner from pg_class where oid = 'storage.objects'::regclass), 'usage')::text, 'true'
 )
 select name, result, expected, case when result = expected then 'OK' else 'STOP' end as status
 from c order by status desc, name;
