@@ -17,7 +17,8 @@ const TABS = [
 const isActive = (path: string, current: string) =>
   path === "/" ? current === "/"
     : path === "/products" ? current === "/products" || (current.startsWith("/products/") && current !== "/products/new")
-    : path === "/more" ? current === "/more" || current.startsWith("/m/") || current === "/memory" || current === "/categories"
+    : path === "/more" ? current === "/more" || current.startsWith("/m/") || current.startsWith("/posts")
+      || ["/memory", "/categories", "/calendar", "/brand", "/approvals"].includes(current)
     : current.startsWith(path);
 
 export function SoonBadge() {

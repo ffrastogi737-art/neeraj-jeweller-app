@@ -12,6 +12,10 @@ import Categories from "./pages/Categories";
 import Memory from "./pages/Memory";
 import More from "./pages/More";
 import ComingSoon from "./pages/ComingSoon";
+import Posts from "./pages/Posts";
+import PostForm from "./pages/PostForm";
+import Calendar from "./pages/Calendar";
+import BrandProfile from "./pages/BrandProfile";
 import Shell from "./components/Shell";
 
 export default function App() {
@@ -72,6 +76,13 @@ function page(path: string, ws: Workspace) {
   if (product) return <ProductForm key={product[1]} ws={ws} productId={product[1]} />;
   if (path === "/categories") return <Categories ws={ws} />;
   if (path === "/memory") return <Memory ws={ws} />;
+  if (path === "/posts") return <Posts ws={ws} />;
+  if (path === "/approvals") return <Posts key="approvals" ws={ws} approvals />;
+  if (path === "/posts/new") return <PostForm ws={ws} postId={null} />;
+  const post = path.match(/^\/posts\/([0-9a-f-]{36})$/);
+  if (post) return <PostForm key={post[1]} ws={ws} postId={post[1]} />;
+  if (path === "/calendar") return <Calendar ws={ws} />;
+  if (path === "/brand") return <BrandProfile ws={ws} />;
   if (path === "/more") return <More />;
   const mod = path.match(/^\/m\/([a-z-]+)$/);
   if (mod && moduleById(mod[1])?.status === "soon") return <ComingSoon id={mod[1]} />;

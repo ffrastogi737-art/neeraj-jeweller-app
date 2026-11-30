@@ -94,6 +94,7 @@ export default function Dashboard({ ws }: { ws: Workspace }) {
   const [stats, setStats] = useState<Record<string, Stats> | null>(null);
   const [show, setShow] = useState<{ feature: Feature; recent: Recent[] } | null>(null);
   const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(0);
   const shown = inWorkspace(ws);
 
   useEffect(() => {
@@ -104,6 +105,10 @@ export default function Dashboard({ ws }: { ws: Workspace }) {
       .then((pairs) => setStats(Object.fromEntries(pairs)))
       .catch(() => setError("Could not load your catalogue. Please try again."));
     loadShowcase(shown.map((b) => b.id)).then(setShow).catch(() => setShow({ feature: null, recent: [] }));
+    setWaiting(0);
+    supabase.from("content_items").select("id", { count: "exact", head: true })
+      .in("business_id", shown.map((b) => b.id)).eq("status", "in_review")
+      .then(({ count }) => setWaiting(count ?? 0)); // posts not live yet: stays 0
   }, [ws.selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = stats && Object.values(stats).reduce(
@@ -145,7 +150,9 @@ export default function Dashboard({ ws }: { ws: Workspace }) {
         <h2 id="plan" className="pb-3 text-[26px] font-semibold leading-tight text-forest">Today's plan</h2>
         <ul className={`${card} divide-y divide-gold/15 overflow-hidden`}>
           {task ? <PlanRow {...task} /> : <li className="px-4 py-5 text-stone-500">Loading…</li>}
-          <PlanRow icon="insta" text="Prepare an Instagram post" href="/m/content" soon />
+          {waiting
+            ? <PlanRow icon="doc" text={`Approve ${waiting} ${waiting === 1 ? "post" : "posts"}`} href="/approvals" />
+            : <PlanRow icon="insta" text="Prepare an Instagram post" href="/posts/new" />}
           <PlanRow icon="chart" text="Check this week's performance" href="/m/analytics" soon />
         </ul>
       </section>
@@ -154,8 +161,8 @@ export default function Dashboard({ ws }: { ws: Workspace }) {
         <h2 id="actions" className="pb-3 text-[26px] font-semibold leading-tight text-forest">Quick actions</h2>
         <div className="grid grid-cols-3 gap-2.5">
           <Action icon="plus-square" label="Add product" href="/products/new" />
-          <Action icon="edit" label="Create post" href="/m/content" soon />
-          <Action icon="calendar" label="View calendar" href="/m/calendar" soon />
+          <Action icon="edit" label="Create post" href="/posts/new" />
+          <Action icon="calendar" label="View calendar" href="/calendar" />
         </div>
       </section>
 

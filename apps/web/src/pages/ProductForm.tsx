@@ -17,7 +17,7 @@ function dbMessage(e: { code?: string; message?: string }) {
   return "Something went wrong. Please try again.";
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
       <span className="text-sm font-medium">{label}{hint && <span className="font-normal text-stone-500"> · {hint}</span>}</span>
@@ -26,7 +26,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function Choice<T extends string>({ legend, name, value, options, onChange }: {
+export function Choice<T extends string>({ legend, name, value, options, onChange }: {
   legend: string; name: string; value: string; options: { value: T; label: string }[]; onChange: (v: T) => void;
 }) {
   return (
@@ -163,6 +163,9 @@ export default function ProductForm({ ws, productId }: { ws: Workspace; productI
     if (!confirm(`Permanently delete "${draft!.name}" and its photos? This cannot be undone. Archive keeps it instead.`)) return;
     setBusy(true);
     try {
+      // A product used in a post cannot be deleted; check before removing its photos so nothing is lost.
+      const used = await supabase.from("content_items").select("id").eq("product_id", productId!).limit(1);
+      if (used.data?.length) throw new Error("This product is used in a post. Archive it instead.");
       await removePhotos(photos);
       const { data, error } = await supabase.from("products").delete().eq("id", productId!).select("id");
       if (error || !data?.length) throw new Error(error ? dbMessage(error) : "Only an owner can permanently delete a product.");
